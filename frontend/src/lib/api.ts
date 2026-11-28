@@ -79,6 +79,8 @@ export type SortOrder = "newest" | "oldest" | "added";
 export interface ArtworkFilters {
   sort?: SortOrder;
   year?: number;
+  /** This year or earlier (the "Earlier" chip). */
+  until_year?: number;
   source_folder?: string;
   /** Search in original file names. */
   q?: string;
@@ -171,6 +173,8 @@ function toSearch(filters: ArtworkFilters) {
   if (filters.year) {
     p.set("date_from", `${filters.year}-01-01`);
     p.set("date_to", `${filters.year}-12-31`);
+  } else if (filters.until_year) {
+    p.set("date_to", `${filters.until_year}-12-31`);
   }
   if (filters.source_folder) p.set("source_folder", filters.source_folder);
   if (filters.q?.trim()) p.set("q", filters.q.trim());
@@ -203,7 +207,7 @@ export const api = {
   listArtworks: (filters: ArtworkFilters) => request<Artwork[]>(`/artworks/${toSearch(filters)}`),
   getArtwork: (id: string) => request<Artwork>(`/artworks/${id}`),
   extensions: () => request<string[]>(`/artworks/extensions`),
-  folders: () => request<string[]>(`/artworks/folders`),
+  folders: () => request<{ folder: string; count: number }[]>(`/artworks/folders`),
   years: () => request<{ year: number; count: number }[]>(`/artworks/years`),
   listTags: () => request<Tag[]>(`/tags/`),
   createTag: (name: string) =>

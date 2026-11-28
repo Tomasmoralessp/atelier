@@ -30,6 +30,15 @@ import { TagMultiSelect } from "@/components/TagMultiSelect";
 
 const ANY = "__any__";
 
+const RECENT_YEARS = 6; // older years are grouped under "Earlier"
+
+/** Folder labels without the part every folder shares (e.g. "ari/"). */
+function shortFolderNames(folders: string[]): Map<string, string> {
+  const prefix = `${folders[0]?.split("/")[0] ?? ""}/`;
+  const shared = folders.length > 1 && folders.every((f) => f.startsWith(prefix));
+  return new Map(folders.map((f) => [f, shared ? f.slice(prefix.length) : f]));
+}
+
 // Filters that do not narrow the results, so they don't count as "active".
 const NEUTRAL_KEYS = new Set(["sort", "color_threshold"]);
 
@@ -177,6 +186,11 @@ export function FilterPanel({
   };
 
   const activeCount = Object.keys(filters).filter((k) => !NEUTRAL_KEYS.has(k)).length;
+  const recentYears = years.slice(0, RECENT_YEARS);
+  const earlier = years.slice(RECENT_YEARS);
+  const earlierUntil = earlier[0]?.year;
+  const earlierCount = earlier.reduce((n, y) => n + y.count, 0);
+  const folderNames = shortFolderNames(folders.map((f) => f.folder));
   const showsImages = filters.file_type !== "video";
 
   return (
@@ -215,16 +229,62 @@ export function FilterPanel({
       {years.length > 0 && (
         <Section title="Year">
           <div className="flex flex-wrap gap-1.5">
-            <Chip active={!filters.year} onClick={() => set({ year: undefined })}>
+            <Chip
+              active={!filters.year && !filters.until_year}
+              onClick={() => set({ year: undefined, until_year: undefined })}
+            >
               All
             </Chip>
-            {years.map(({ year, count }) => (
+            {recentYears.map(({ year, count }) => (
               <Chip
                 key={year}
                 active={filters.year === year}
-                onClick={() => set({ year: filters.year === year ? undefined : year })}
+                onClick={() =>
+                  set({ year: filters.year === year ? undefined : year, until_year: undefined })
+                }
               >
                 {year}
+                <span className="text-[10px] opacity-60">{count}</span>
+              </Chip>
+            ))}
+            {earlierUntil && (
+              <Chip
+                active={filters.until_year === earlierUntil}
+                onClick={() =>
+                  set({
+                    year: undefined,
+                    until_year: filters.until_year === earlierUntil ? undefined : earlierUntil,
+                  })
+                }
+              >
+                Earlier
+                <span className="text-[10px] opacity-60">{earlierCount}</span>
+              </Chip>
+            )}
+          </div>
+        </Section>
+      )}
+
+      {folders.length > 0 && (
+        <Section title="Folder">
+          <div className="flex flex-wrap gap-1.5">
+            <Chip
+              active={!filters.source_folder}
+              onClick={() => set({ source_folder: undefined })}
+            >
+              All
+            </Chip>
+            {folders.map(({ folder, count }) => (
+              <Chip
+                key={folder}
+                active={filters.source_folder === folder}
+                onClick={() =>
+                  set({ source_folder: filters.source_folder === folder ? undefined : folder })
+                }
+              >
+                <span className="max-w-40 truncate" title={folder}>
+                  {folderNames.get(folder)}
+                </span>
                 <span className="text-[10px] opacity-60">{count}</span>
               </Chip>
             ))}
@@ -330,31 +390,26 @@ export function FilterPanel({
         </div>
       </Section>
 
-      {(folders.length > 0 || extensions.length > 1) && (
-        <Section title="Source">
-          <div className="grid grid-cols-2 gap-2">
-            {folders.length > 0 && (
-              <div className={extensions.length > 1 ? "" : "col-span-2"}>
-                <SelectField
-                  label="Folder"
-                  value={filters.source_folder}
-                  options={folders}
-                  format={(f) => f}
-                  onChange={(v) => set({ source_folder: v })}
-                />
-              </div>
-            )}
-            {extensions.length > 1 && (
-              <div className={folders.length > 0 ? "" : "col-span-2"}>
-                <SelectField
-                  label="Format"
-                  value={filters.file_extension}
-                  options={extensions}
-                  format={(e) => e.toUpperCase()}
-                  onChange={(v) => set({ file_extension: v })}
-                />
-              </div>
-            )}
+      {extensions.length > 1 && (
+        <Section title="Format">
+          <div className="flex flex-wrap gap-1.5">
+            <Chip
+              active={!filters.file_extension}
+              onClick={() => set({ file_extension: undefined })}
+            >
+              All
+            </Chip>
+            {extensions.map((ext) => (
+              <Chip
+                key={ext}
+                active={filters.file_extension === ext}
+                onClick={() =>
+                  set({ file_extension: filters.file_extension === ext ? undefined : ext })
+                }
+              >
+                {ext.toUpperCase()}
+              </Chip>
+            ))}
           </div>
         </Section>
       )}

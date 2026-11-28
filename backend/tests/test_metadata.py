@@ -51,7 +51,9 @@ def test_import_records_dates_names_and_folders(start_app, dated_folder):
     assert by_name["new-cat.png"]["source_folder"] == "Pictures/trip"
     assert by_name["old-sky.png"]["source_folder"] == "Pictures"
     assert all(a["added_at"] for a in by_name.values())
-    assert client.get("/artworks/folders").json() == ["Pictures", "Pictures/trip"]
+    assert client.get("/artworks/folders").json() == [
+        {"folder": "Pictures", "count": 2}, {"folder": "Pictures/trip", "count": 1},
+    ]
 
 
 def test_sort_and_filter_by_date_folder_and_name(start_app, dated_folder):
@@ -62,6 +64,8 @@ def test_sort_and_filter_by_date_folder_and_name(start_app, dated_folder):
     assert names(client, sort="oldest") == ["photo.jpg", "old-sky.png", "new-cat.png"]
     assert names(client, date_from="2021-01-01", date_to="2022-12-31") == ["old-sky.png"]
     assert names(client, source_folder="Pictures/trip") == ["new-cat.png"]
+    assert len(names(client, source_folder="Pictures")) == 3  # includes subfolders
+    assert names(client, source_folder="Pic") == []  # whole folder names only
     assert names(client, q="SKY") == ["old-sky.png"]
     assert client.get("/artworks/years").json() == [
         {"year": 2024, "count": 1}, {"year": 2022, "count": 1}, {"year": 2019, "count": 1},

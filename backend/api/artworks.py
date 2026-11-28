@@ -50,10 +50,22 @@ def list_years(session=Depends(get_session)):
     return [{"year": int(y), "count": n} for y, n in rows]
 
 
-@router.get("/folders", response_model=list[str])
+FOLDER_DEPTH = 2  # "ari/Downloads"; deeper folders are grouped under it
+
+
+@router.get("/folders")
 def list_folders(session=Depends(get_session)):
-    query = select(Artwork.source_folder).where(Artwork.source_folder.is_not(None)).distinct()
-    return sorted(row[0] for row in session.execute(query))
+    """Top-level source folders with how many pieces each (subfolders included)."""
+    counts: dict[str, int] = {}
+    query = (
+        select(Artwork.source_folder, func.count())
+        .where(Artwork.source_folder.is_not(None))
+        .group_by(Artwork.source_folder)
+    )
+    for folder, n in session.execute(query):
+        top = "/".join(folder.split("/")[:FOLDER_DEPTH])
+        counts[top] = counts.get(top, 0) + n
+    return [{"folder": f, "count": n} for f, n in sorted(counts.items())]
 
 
 @router.get("/", response_model=list[ArtworkResponse])
@@ -83,7 +95,11 @@ def list_artworks(
     if filters.date_to:
         query = query.where(effective_date <= datetime.combine(filters.date_to, time.max))
     if filters.source_folder:
-        query = query.where(Artwork.source_folder == filters.source_folder)
+        # A folder includes its subfolders.
+        query = query.where(
+            (Artwork.source_folder == filters.source_folder)
+            | Artwork.source_folder.startswith(filters.source_folder + "/", autoescape=True)
+        )
     if filters.q:
         query = query.where(Artwork.original_name.icontains(filters.q.strip()))
 
