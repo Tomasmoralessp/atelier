@@ -78,9 +78,7 @@ export type SortOrder = "newest" | "oldest" | "added";
 
 export interface ArtworkFilters {
   sort?: SortOrder;
-  /** yyyy-mm-dd */
-  date_from?: string;
-  date_to?: string;
+  year?: number;
   source_folder?: string;
   /** Search in original file names. */
   q?: string;
@@ -170,8 +168,10 @@ async function request<T>(path: string, init?: RequestInit, base = API_BASE): Pr
 function toSearch(filters: ArtworkFilters) {
   const p = new URLSearchParams();
   if (filters.sort) p.set("sort", filters.sort);
-  if (filters.date_from) p.set("date_from", filters.date_from);
-  if (filters.date_to) p.set("date_to", filters.date_to);
+  if (filters.year) {
+    p.set("date_from", `${filters.year}-01-01`);
+    p.set("date_to", `${filters.year}-12-31`);
+  }
   if (filters.source_folder) p.set("source_folder", filters.source_folder);
   if (filters.q?.trim()) p.set("q", filters.q.trim());
   if (filters.file_type) p.set("file_type", filters.file_type);
@@ -204,6 +204,7 @@ export const api = {
   getArtwork: (id: string) => request<Artwork>(`/artworks/${id}`),
   extensions: () => request<string[]>(`/artworks/extensions`),
   folders: () => request<string[]>(`/artworks/folders`),
+  years: () => request<{ year: number; count: number }[]>(`/artworks/years`),
   listTags: () => request<Tag[]>(`/tags/`),
   createTag: (name: string) =>
     request<Tag>(`/tags/`, {

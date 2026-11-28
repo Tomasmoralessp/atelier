@@ -40,6 +40,16 @@ def list_extensions(session=Depends(get_session)):
     return [row[0] for row in result]
 
 
+@router.get("/years")
+def list_years(session=Depends(get_session)):
+    """Years present in the library (newest first) with how many pieces each."""
+    year = func.strftime("%Y", func.coalesce(Artwork.taken_at, Artwork.added_at))
+    rows = session.execute(
+        select(year, func.count()).where(year.is_not(None)).group_by(year).order_by(year.desc())
+    )
+    return [{"year": int(y), "count": n} for y, n in rows]
+
+
 @router.get("/folders", response_model=list[str])
 def list_folders(session=Depends(get_session)):
     query = select(Artwork.source_folder).where(Artwork.source_folder.is_not(None)).distinct()

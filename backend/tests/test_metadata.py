@@ -63,6 +63,9 @@ def test_sort_and_filter_by_date_folder_and_name(start_app, dated_folder):
     assert names(client, date_from="2021-01-01", date_to="2022-12-31") == ["old-sky.png"]
     assert names(client, source_folder="Pictures/trip") == ["new-cat.png"]
     assert names(client, q="SKY") == ["old-sky.png"]
+    assert client.get("/artworks/years").json() == [
+        {"year": 2024, "count": 1}, {"year": 2022, "count": 1}, {"year": 2019, "count": 1},
+    ]
 
 
 def test_upload_uses_browser_last_modified(start_app, dated_folder):
