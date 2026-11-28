@@ -36,6 +36,8 @@ class ScanResponse(BaseModel):
 
 class ImportPathsRequest(BaseModel):
     paths: list[str]
+    # The folder the user picked; source folders are recorded relative to its parent.
+    root: str | None = None
 
 
 class BackupRequest(BaseModel):
@@ -97,7 +99,11 @@ def import_files(request: ImportPathsRequest, session: Session = Depends(get_ses
     paths = [Path(p) for p in request.paths]
     missing = [SkippedFile(name=p.name, reason="file not found") for p in paths if not p.is_file()]
     existing = [p for p in paths if p.is_file()]
-    summary = process_batch(existing, session, copy=True)
+    names = None
+    if request.root:
+        base = Path(request.root).parent
+        names = [str(p.relative_to(base)) if p.is_relative_to(base) else p.name for p in existing]
+    summary = process_batch(existing, session, copy=True, names=names)
     response = ImportSummaryResponse.model_validate(summary, from_attributes=True)
     response.skipped += missing
     return response

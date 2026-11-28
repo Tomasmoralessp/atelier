@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -27,6 +28,10 @@ class ArtworkResponse(BaseModel):
     tags: list[TagResponse] = []
     reviewed: bool
     classified: bool = True
+    taken_at: Optional[datetime] = None
+    added_at: Optional[datetime] = None
+    original_name: Optional[str] = None
+    source_folder: Optional[str] = None
     colors: list[ColorResponse] = []
     file_url: str = ""
     thumb_url: Optional[str] = None
@@ -57,6 +62,11 @@ class ArtworkUpdate(BaseModel):
 
 
 class ArtworkFilter(BaseModel):
+    sort: Literal["newest", "oldest", "added"] = "newest"
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None
+    source_folder: Optional[str] = None
+    q: Optional[str] = None
     file_type: Optional[str] = None
     image_type: Optional[str] = None
     file_extension: Optional[str] = None
@@ -109,6 +119,9 @@ class IngestMetadata(BaseModel):
     subject: Optional[Subject] = None
     art_technique: Optional[ArtTechnique] = None
     colors: list[IngestColor] = []
+    taken_at: Optional[datetime] = None
+    original_name: Optional[str] = None
+    source_folder: Optional[str] = None
 
     @field_validator("file_extension")
     @classmethod

@@ -7,7 +7,7 @@ back with PUT /artworks/{id}/analysis.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from database.engine import get_session
@@ -47,3 +47,16 @@ def set_analysis(
     session.commit()
     session.refresh(artwork)
     return ArtworkResponse.model_validate(artwork)
+
+
+@router.post("/queue/requeue")
+def requeue(session: Session = Depends(get_session)):
+    """Classify every image nobody has reviewed again (e.g. after a model or
+    category update). Reviewed artworks are left untouched."""
+    result = session.execute(
+        update(Artwork)
+        .where(Artwork.file_type == "image", Artwork.reviewed.is_(False))
+        .values(classified=False)
+    )
+    session.commit()
+    return {"requeued": result.rowcount}

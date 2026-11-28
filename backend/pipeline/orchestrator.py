@@ -5,6 +5,7 @@ remote Atelier server (the NAS). Classification always runs on this machine.
 """
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ import pipeline.hashing
 import pipeline.remote
 import settings
 from database.models import Artwork, ArtworkColor
+from pipeline.file_metadata import file_date
 from pipeline.storage import FileType, get_file_extension, get_file_type
 from pipeline.storage import is_readable_image, store_file
 
@@ -102,6 +104,9 @@ def artwork_metadata(item: dict) -> dict:
         "subject": item.get("subject"),
         "art_technique": item.get("art_technique"),
         "colors": item.get("colors", []),
+        "taken_at": item["taken_at"].isoformat() if item.get("taken_at") else None,
+        "original_name": item.get("original_name"),
+        "source_folder": item.get("source_folder"),
     }
 
 
@@ -113,6 +118,12 @@ def add_colors(session: Session, artwork_id: str, colors: list[dict]) -> None:
             l_value=color["lab"][0], a_value=color["lab"][1], b_value=color["lab"][2],
             percentage=color["percentage"],
         ))
+
+
+def _as_datetime(value) -> datetime | None:
+    if isinstance(value, str):
+        return datetime.fromisoformat(value)
+    return value
 
 
 def save_artwork(
@@ -131,6 +142,10 @@ def save_artwork(
         subject=metadata.get("subject"),
         art_technique=metadata.get("art_technique"),
         classified=classified,
+        taken_at=_as_datetime(metadata.get("taken_at")),
+        added_at=datetime.now(),
+        original_name=metadata.get("original_name"),
+        source_folder=metadata.get("source_folder"),
     ))
     add_colors(session, metadata["id"], metadata.get("colors", []))
 
@@ -144,18 +159,23 @@ def process_batch(
     session: Session,
     copy: bool,
     names: list[str] | None = None,
+    mtimes: list[float | None] | None = None,
 ) -> ImportSummary:
     """Import files into the library.
 
     copy=True keeps the originals (folder import); copy=False moves them
-    (uploaded temp files). names are the labels used in the summary.
+    (uploaded temp files). names are paths relative to what was imported
+    (e.g. "ari/Downloads/cat.png"): they label the summary and give each
+    artwork its original name and source folder. mtimes override file
+    modification times (uploads, whose temp copies are brand new).
     """
     names = names or [p.name for p in file_paths]
+    mtimes = mtimes or [None] * len(file_paths)
     summary = ImportSummary()
     seen_ids: set[str] = set()
     items = []
 
-    for source, name in zip(file_paths, names):
+    for source, name, mtime in zip(file_paths, names, mtimes):
         ext = get_file_extension(source)
         file_type = get_file_type(ext)
         if file_type == FileType.unknown:
@@ -170,8 +190,12 @@ def process_batch(
             summary.duplicates.append(name)
             continue
         seen_ids.add(file_id)
+        parent = str(Path(name).parent)
         items.append({"id": file_id, "source": source, "name": name, "ext": ext,
-                      "file_type": file_type})
+                      "file_type": file_type,
+                      "taken_at": file_date(source, mtime),
+                      "original_name": Path(name).name,
+                      "source_folder": None if parent == "." else parent})
 
     # Ask the server in one go, so known files are not classified again.
     if settings.SERVER_URL:

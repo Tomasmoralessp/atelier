@@ -10,6 +10,10 @@ class ImageType(enum.Enum):
     graphic_design = "graphic_design"
     logo = "logo"
     product_design = "product_design"
+    # Not artwork: lets people find and clear out clutter from mixed folders.
+    screenshot = "screenshot"
+    document = "document"
+    meme = "meme"
 
 
 IMAGE_TYPE_PROMPTS = {
@@ -24,6 +28,15 @@ IMAGE_TYPE_PROMPTS = {
     ImageType.graphic_design: ["a graphic design piece"],
     ImageType.logo: ["a logo design"],
     ImageType.product_design: ["product packaging design"],
+    ImageType.screenshot: [
+        "a screenshot of a phone or computer screen",
+        "a screenshot of an app, chat or website",
+    ],
+    ImageType.document: [
+        "a scanned document or page of text",
+        "a photo of a receipt, ticket, form or ID card",
+    ],
+    ImageType.meme: ["an internet meme with caption text", "a funny meme image"],
 }
 
 

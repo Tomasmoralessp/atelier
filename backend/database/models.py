@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Optional
 from sqlalchemy.orm import declarative_base, relationship, Mapped, mapped_column
-from sqlalchemy import String, Boolean, Enum, Integer, Float, ForeignKey
+from sqlalchemy import String, Boolean, DateTime, Enum, Integer, Float, ForeignKey, func
 from pipeline.categories import ImageType, Subject, ArtTechnique
 
 Base = declarative_base()
@@ -22,6 +23,14 @@ class Artwork(Base):
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     # False while waiting in the queue for a desktop app to classify it.
     classified: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # EXIF capture date, else the original file's modification date.
+    taken_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    added_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, server_default=func.current_timestamp()
+    )
+    original_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # Folder it was imported from, relative to the import root (e.g. "ari/Downloads").
+    source_folder: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     colors: Mapped[list["ArtworkColor"]] = relationship(
         "ArtworkColor", back_populates="artwork", cascade="all, delete-orphan"
     )

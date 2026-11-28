@@ -1,9 +1,10 @@
+import json
+from datetime import datetime, time
 from typing import Annotated
 
-import json
-
 from fastapi import APIRouter, Depends, Form, UploadFile, HTTPException, Query
-from sqlalchemy import select
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from schemas.artwork import (
@@ -39,6 +40,12 @@ def list_extensions(session=Depends(get_session)):
     return [row[0] for row in result]
 
 
+@router.get("/folders", response_model=list[str])
+def list_folders(session=Depends(get_session)):
+    query = select(Artwork.source_folder).where(Artwork.source_folder.is_not(None)).distinct()
+    return sorted(row[0] for row in session.execute(query))
+
+
 @router.get("/", response_model=list[ArtworkResponse])
 def list_artworks(
     filters: Annotated[ArtworkFilter, Query()], session=Depends(get_session)
@@ -48,24 +55,27 @@ def list_artworks(
         selectinload(Artwork.colors),
         selectinload(Artwork.tags).selectinload(ArtworkTag.tag),
     )
-    if filters.file_type:
-        if filters.file_type == "video":
-            query = query.where(Artwork.file_type == "video")
+    if filters.file_type in ("image", "video"):
+        query = query.where(Artwork.file_type == filters.file_type)
+    if filters.image_type:
+        query = query.where(Artwork.image_type == filters.image_type)
+    if filters.subject:
+        query = query.where(Artwork.subject == filters.subject)
+    if filters.art_technique:
+        query = query.where(Artwork.art_technique == filters.art_technique)
+    if filters.reviewed is not None:
+        query = query.where(Artwork.reviewed == filters.reviewed)
 
-        elif filters.file_type == "image":
-            query = query.where(Artwork.file_type == "image")
-
-            if filters.image_type:
-                query = query.where(Artwork.image_type == filters.image_type)
-
-            if filters.subject:
-                query = query.where(Artwork.subject == filters.subject)
-
-            if filters.art_technique:
-                query = query.where(Artwork.art_technique == filters.art_technique)
-
-            if filters.reviewed is not None:
-                query = query.where(Artwork.reviewed == filters.reviewed)
+    # Artworks without a known date fall back to when they were added.
+    effective_date = func.coalesce(Artwork.taken_at, Artwork.added_at)
+    if filters.date_from:
+        query = query.where(effective_date >= datetime.combine(filters.date_from, time.min))
+    if filters.date_to:
+        query = query.where(effective_date <= datetime.combine(filters.date_to, time.max))
+    if filters.source_folder:
+        query = query.where(Artwork.source_folder == filters.source_folder)
+    if filters.q:
+        query = query.where(Artwork.original_name.icontains(filters.q.strip()))
 
     if filters.colors:
         colors_query = select(ArtworkColor).where(
@@ -105,6 +115,13 @@ def list_artworks(
     if filters.file_extension:
         query = query.where(Artwork.file_extension == f"{filters.file_extension}")
 
+    if filters.sort == "added":
+        query = query.order_by(Artwork.added_at.desc().nulls_last(), Artwork.id)
+    elif filters.sort == "oldest":
+        query = query.order_by(effective_date.asc().nulls_last(), Artwork.id)
+    else:
+        query = query.order_by(effective_date.desc().nulls_last(), Artwork.id)
+
     result = session.execute(query)
     artworks = result.scalars().all()
 
@@ -128,15 +145,21 @@ def get_artwork(artwork_id: str, session: Session = Depends(get_session)):
 
 @router.post("", response_model=ImportSummaryResponse)
 async def post_artworks(
-    files: list[UploadFile], session: Session = Depends(get_session)
+    files: list[UploadFile],
+    last_modified: list[float] | None = Form(None),
+    session: Session = Depends(get_session),
 ):
+    """last_modified: per file, ms since epoch (the browser's File.lastModified)."""
     temp_paths = [
         await save_upload_to_temp(file=file, temp_dir=settings.TEMP_DIR)
         for file in files
     ]
     names = [file.filename or path.name for file, path in zip(files, temp_paths)]
     try:
-        summary = process_batch(temp_paths, session, copy=False, names=names)
+        mtimes = [ms / 1000 for ms in last_modified] if last_modified else None
+        if mtimes and len(mtimes) != len(temp_paths):
+            mtimes = None
+        summary = process_batch(temp_paths, session, copy=False, names=names, mtimes=mtimes)
     finally:
         for path in temp_paths:
             path.unlink(missing_ok=True)
