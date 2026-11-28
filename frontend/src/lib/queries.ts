@@ -6,6 +6,9 @@ export function useArtworks(filters: ArtworkFilters) {
   return useQuery({
     queryKey: ["artworks", filters],
     queryFn: () => api.listArtworks(filters),
+    // Coming back from an artwork must not re-download the whole library;
+    // edits, uploads and the queue invalidate this explicitly.
+    staleTime: 5 * 60_000,
   });
 }
 

@@ -33,7 +33,7 @@ class Artwork(Base):
 class ArtworkColor(Base):
     __tablename__ = "artwork_colors"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    artwork_id: Mapped[str] = mapped_column(String, ForeignKey("artworks.id"))
+    artwork_id: Mapped[str] = mapped_column(String, ForeignKey("artworks.id"), index=True)
     r: Mapped[int] = mapped_column(Integer)
     g: Mapped[int] = mapped_column(Integer)
     b: Mapped[int] = mapped_column(Integer)
@@ -59,7 +59,7 @@ class ArtworkTag(Base):
         String, ForeignKey("artworks.id"), primary_key=True
     )
     tag_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("tags.id"), primary_key=True
+        Integer, ForeignKey("tags.id"), primary_key=True, index=True
     )
     artwork: Mapped["Artwork"] = relationship("Artwork", back_populates="tags")
     tag: Mapped["Tag"] = relationship("Tag", back_populates="artworks")

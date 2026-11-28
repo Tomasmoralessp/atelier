@@ -19,9 +19,18 @@ ADDED_COLUMNS = {
 }
 
 
+# Indexes added after the first release (create_all skips existing tables).
+ADDED_INDEXES = {
+    "ix_artwork_colors_artwork_id": "artwork_colors (artwork_id)",
+    "ix_artwork_tags_tag_id": "artwork_tags (tag_id)",
+}
+
+
 def migrate() -> None:
     inspector = inspect(engine)
     with engine.begin() as connection:
+        for name, target in ADDED_INDEXES.items():
+            connection.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {target}"))
         for table, columns in ADDED_COLUMNS.items():
             existing = {c["name"] for c in inspector.get_columns(table)}
             for name, ddl in columns.items():

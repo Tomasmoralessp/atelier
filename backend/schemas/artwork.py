@@ -11,9 +11,6 @@ class ColorResponse(BaseModel):
     r: int
     g: int
     b: int
-    l_value: float
-    a_value: float
-    b_value: float
     percentage: float
 
 

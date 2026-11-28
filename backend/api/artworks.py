@@ -4,6 +4,7 @@ import json
 
 from fastapi import APIRouter, Depends, Form, UploadFile, HTTPException, Query
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from schemas.artwork import (
     ArtworkResponse,
@@ -42,7 +43,11 @@ def list_extensions(session=Depends(get_session)):
 def list_artworks(
     filters: Annotated[ArtworkFilter, Query()], session=Depends(get_session)
 ):
-    query = select(Artwork)
+    # Load colors and tags in bulk: one query each instead of one per artwork.
+    query = select(Artwork).options(
+        selectinload(Artwork.colors),
+        selectinload(Artwork.tags).selectinload(ArtworkTag.tag),
+    )
     if filters.file_type:
         if filters.file_type == "video":
             query = query.where(Artwork.file_type == "video")

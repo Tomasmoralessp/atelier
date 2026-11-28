@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 import settings
 import database.engine  # noqa: F401  creates the data folder and tables
@@ -56,6 +57,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# The artwork list is several MB of JSON for a large library; it compresses ~10x.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(artwork_router)
 app.include_router(tags_router)
