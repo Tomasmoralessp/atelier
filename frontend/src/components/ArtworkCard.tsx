@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { Maximize2, RotateCw } from "lucide-react";
-import { assetUrl, labelize, type Artwork } from "@/lib/api";
+import { assetUrl, formatDate, labelize, type Artwork } from "@/lib/api";
 import { ColorSwatches } from "@/components/ColorSwatches";
 
 export function ArtworkCard({
@@ -107,6 +107,18 @@ export function ArtworkCard({
                 <dt>Technique</dt>
                 <dd className="text-foreground">{labelize(artwork.art_technique)}</dd>
               </div>
+              <div className="flex justify-between gap-2">
+                <dt>Date</dt>
+                <dd className="text-foreground">{formatDate(artwork.taken_at ?? artwork.added_at)}</dd>
+              </div>
+              {artwork.original_name && (
+                <div className="flex justify-between gap-2">
+                  <dt>File</dt>
+                  <dd className="truncate text-foreground" title={artwork.original_name}>
+                    {artwork.original_name}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-2">
                 <dt>Status</dt>
                 <dd className="text-foreground">{artwork.reviewed ? "Reviewed" : "Pending"}</dd>

@@ -7,11 +7,13 @@ import {
   labelize,
   type ArtworkFilters,
   type FileType,
+  type SortOrder,
   type ImageType,
   type Subject,
   type Technique,
 } from "@/lib/api";
-import { useExtensions } from "@/lib/queries";
+import { useExtensions, useFolders } from "@/lib/queries";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -32,16 +34,27 @@ function hexToRgbString(hex: string) {
   return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
 }
 
+const SORT_LABELS: Record<SortOrder, string> = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  added: "Recently added",
+};
+
 function SelectField<T extends string>({
   label,
   value,
   options,
   onChange,
+  labels,
+  anyLabel = "Any",
 }: {
   label: string;
   value: T | undefined;
   options: readonly T[];
   onChange: (v: T | undefined) => void;
+  labels?: Partial<Record<T, string>>;
+  /** Label of the "no filter" choice; null hides it. */
+  anyLabel?: string | null;
 }) {
   return (
     <div className="space-y-1.5">
@@ -54,10 +67,10 @@ function SelectField<T extends string>({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ANY}>Any</SelectItem>
+          {anyLabel !== null && <SelectItem value={ANY}>{anyLabel}</SelectItem>}
           {options.map((o) => (
             <SelectItem key={o} value={o}>
-              {labelize(o)}
+              {labels?.[o] ?? labelize(o)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -74,6 +87,7 @@ export function FilterPanel({
   onChange: (f: ArtworkFilters) => void;
 }) {
   const { data: extensions = [] } = useExtensions();
+  const { data: folders = [] } = useFolders();
   const [picker, setPicker] = useState("#c86a4a");
   const set = (patch: { [K in keyof ArtworkFilters]?: ArtworkFilters[K] | undefined }) => {
     const next = { ...filters, ...patch } as Record<string, unknown>;
@@ -85,6 +99,55 @@ export function FilterPanel({
 
   return (
     <div className="space-y-5">
+      <div className="space-y-1.5">
+        <Label className="text-xs uppercase tracking-wide text-muted-foreground">Search</Label>
+        <Input
+          type="search"
+          placeholder="File name…"
+          value={filters.q ?? ""}
+          onChange={(e) => set({ q: e.target.value || undefined })}
+        />
+      </div>
+
+      <SelectField
+        label="Sort by"
+        value={filters.sort ?? "newest"}
+        options={["newest", "oldest", "added"] as const}
+        labels={SORT_LABELS}
+        anyLabel={null}
+        onChange={(v) => set({ sort: v === "newest" ? undefined : v })}
+      />
+
+      <div className="space-y-1.5">
+        <Label className="text-xs uppercase tracking-wide text-muted-foreground">Date</Label>
+        <div className="grid grid-cols-2 gap-2">
+          <Input
+            type="date"
+            aria-label="From date"
+            value={filters.date_from ?? ""}
+            max={filters.date_to}
+            onChange={(e) => set({ date_from: e.target.value || undefined })}
+          />
+          <Input
+            type="date"
+            aria-label="To date"
+            value={filters.date_to ?? ""}
+            min={filters.date_from}
+            onChange={(e) => set({ date_to: e.target.value || undefined })}
+          />
+        </div>
+      </div>
+
+      {folders.length > 0 && (
+        <SelectField
+          label="Folder"
+          value={filters.source_folder}
+          options={folders}
+          labels={Object.fromEntries(folders.map((f) => [f, f]))}
+          onChange={(v) => set({ source_folder: v })}
+        />
+      )}
+
       <SelectField
         label="File type"
         value={filters.file_type}

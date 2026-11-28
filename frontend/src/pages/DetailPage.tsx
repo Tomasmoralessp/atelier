@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { assetUrl, labelize, type ArtworkFilters } from "@/lib/api";
+import { assetUrl, formatDate, labelize, type ArtworkFilters } from "@/lib/api";
 import { useArtwork, useArtworks, useDeleteArtworks } from "@/lib/queries";
 import { loadFilters } from "@/lib/filterStore";
 import { isTauri } from "@/lib/utils";
@@ -136,6 +136,18 @@ export default function DetailPage() {
                 <span className={artwork.reviewed ? "text-emerald-600" : "text-destructive"}>
                   {artwork.reviewed ? "Reviewed" : "Pending review"}
                 </span>
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {formatDate(artwork.taken_at ?? artwork.added_at)}
+                {artwork.original_name && (
+                  <>
+                    {" · "}
+                    <span className="break-all">
+                      {artwork.source_folder ? `${artwork.source_folder}/` : ""}
+                      {artwork.original_name}
+                    </span>
+                  </>
+                )}
               </p>
             </div>
 

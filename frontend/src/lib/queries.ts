@@ -12,6 +12,10 @@ export function useArtworks(filters: ArtworkFilters) {
   });
 }
 
+export function useFolders() {
+  return useQuery({ queryKey: ["folders"], queryFn: api.folders });
+}
+
 export function useArtwork(id: string) {
   return useQuery({ queryKey: ["artwork", id], queryFn: () => api.getArtwork(id) });
 }
@@ -30,6 +34,7 @@ export function useInvalidateArtworks() {
     qc.invalidateQueries({ queryKey: ["artworks"] });
     qc.invalidateQueries({ queryKey: ["artwork"] });
     qc.invalidateQueries({ queryKey: ["extensions"] });
+    qc.invalidateQueries({ queryKey: ["folders"] });
   };
 }
 

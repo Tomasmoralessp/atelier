@@ -66,7 +66,10 @@ export function UploadZone() {
         toast.info("That folder has no files to import");
         return;
       }
-      await run(scan.files, api.importFiles, { ...emptySummary(), skipped: scan.skipped });
+      await run(scan.files, (chunk) => api.importFiles(chunk, folder), {
+        ...emptySummary(),
+        skipped: scan.skipped,
+      });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not read that folder");
     }

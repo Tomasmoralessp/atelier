@@ -19,6 +19,9 @@ export const IMAGE_TYPES = [
   "graphic_design",
   "logo",
   "product_design",
+  "screenshot",
+  "document",
+  "meme",
 ] as const;
 
 export const SUBJECTS = ["landscape", "person", "animal", "abstract", "object"] as const;
@@ -63,10 +66,24 @@ export interface Artwork {
   /** False while waiting in the queue to be classified. */
   classified: boolean;
   thumb_url: string | null;
+  /** Capture date (EXIF) or the original file's date, ISO string. */
+  taken_at: string | null;
+  added_at: string | null;
+  original_name: string | null;
+  source_folder: string | null;
   colors: ArtworkColor[];
 }
 
+export type SortOrder = "newest" | "oldest" | "added";
+
 export interface ArtworkFilters {
+  sort?: SortOrder;
+  /** yyyy-mm-dd */
+  date_from?: string;
+  date_to?: string;
+  source_folder?: string;
+  /** Search in original file names. */
+  q?: string;
   file_type?: FileType;
   image_type?: ImageType;
   subject?: Subject;
@@ -126,6 +143,15 @@ export function assetUrl(fileUrl: string) {
   return `${API_BASE}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`;
 }
 
+export function formatDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export function labelize(value: string | null | undefined) {
   if (!value) return "—";
   return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -143,6 +169,11 @@ async function request<T>(path: string, init?: RequestInit, base = API_BASE): Pr
 
 function toSearch(filters: ArtworkFilters) {
   const p = new URLSearchParams();
+  if (filters.sort) p.set("sort", filters.sort);
+  if (filters.date_from) p.set("date_from", filters.date_from);
+  if (filters.date_to) p.set("date_to", filters.date_to);
+  if (filters.source_folder) p.set("source_folder", filters.source_folder);
+  if (filters.q?.trim()) p.set("q", filters.q.trim());
   if (filters.file_type) p.set("file_type", filters.file_type);
   if (filters.image_type) p.set("image_type", filters.image_type);
   if (filters.subject) p.set("subject", filters.subject);
@@ -166,11 +197,13 @@ export const api = {
   health: (base = API_BASE) => request<Health>(`/health`, undefined, base),
   scanFolder: (folder: string) =>
     postLocal<{ files: string[]; skipped: ImportSummary["skipped"] }>(`/import/scan`, { folder }),
-  importFiles: (paths: string[]) => postLocal<ImportSummary>(`/import/files`, { paths }),
+  importFiles: (paths: string[], root?: string) =>
+    postLocal<ImportSummary>(`/import/files`, { paths, root }),
   backup: (destination: string) => postLocal<BackupResult>(`/backup`, { destination }),
   listArtworks: (filters: ArtworkFilters) => request<Artwork[]>(`/artworks/${toSearch(filters)}`),
   getArtwork: (id: string) => request<Artwork>(`/artworks/${id}`),
   extensions: () => request<string[]>(`/artworks/extensions`),
+  folders: () => request<string[]>(`/artworks/folders`),
   listTags: () => request<Tag[]>(`/tags/`),
   createTag: (name: string) =>
     request<Tag>(`/tags/`, {
@@ -207,7 +240,10 @@ export const api = {
   upload: (files: File[], onProgress?: (pct: number) => void) =>
     new Promise<ImportSummary>((resolve, reject) => {
       const form = new FormData();
-      files.forEach((f) => form.append("files", f));
+      files.forEach((f) => {
+        form.append("files", f);
+        form.append("last_modified", String(f.lastModified));
+      });
       const xhr = new XMLHttpRequest();
       // Straight to the library: on a server, files join its queue at once.
       xhr.open("POST", `${API_BASE}/artworks`);
