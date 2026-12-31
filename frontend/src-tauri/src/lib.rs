@@ -15,6 +15,7 @@ pub fn run() {
       backend::start_backend,
       backend::default_data_dir,
       editor::open_in_editor,
+      editor::open_file,
       editor::edited_file_id
     ])
     .setup(|app| {

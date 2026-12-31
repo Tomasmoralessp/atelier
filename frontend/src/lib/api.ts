@@ -151,9 +151,6 @@ export function assetUrl(fileUrl: string) {
   return `${API_BASE}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`;
 }
 
-/** Formats the web view cannot play: the server makes an MP4 copy. */
-export const needsCopy = (work: Artwork) => ["avi", "mkv"].includes(work.file_extension);
-
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString(undefined, {
@@ -252,11 +249,6 @@ export const api = {
   notSimilar: (ids: string[], others: string[] = []) =>
     request(`/groups/not-similar`, postJson({ artwork_ids: ids, others })),
   suggestions: () => request<{ pending: number; sets: Artwork[][] }>(`/groups/suggestions`),
-  /** For AVI and MKV: the MP4 copy the server makes, and whether it is ready. */
-  playable: (id: string) =>
-    request<{ status: "ready" | "working" | "failed" | "unavailable"; url: string }>(
-      `/playable/${id}`,
-    ),
   /** Store a file with its details already known. */
   ingest: (file: File, metadata: Record<string, unknown>) => {
     const form = new FormData();

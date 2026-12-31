@@ -9,5 +9,5 @@ pydantic
 fastapi[standard]
 python-multipart
 uvicorn
-# Carries its own ffmpeg: video previews, and MP4 copies of AVI and MKV.
+# Carries its own ffmpeg: video previews.
 imageio-ffmpeg

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { assetUrl, formatDate, labelize, type ArtworkFilters } from "@/lib/api";
+import { formatDate, labelize, type ArtworkFilters } from "@/lib/api";
 import { loadOrder, saveOrder } from "@/lib/browseOrder";
 import { collapse } from "@/lib/groups";
 import {
@@ -20,7 +20,7 @@ import { ColorSwatches } from "@/components/ColorSwatches";
 import { EditPhoto } from "@/components/EditPhoto";
 import { ReviewPanel } from "@/components/ReviewPanel";
 import { VersionActions, VersionStrip } from "@/components/Versions";
-import { VideoPlayer } from "@/components/VideoPlayer";
+import { WorkView } from "@/components/WorkView";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -153,15 +153,7 @@ export default function DetailPage() {
       {artwork && (
         <div className="flex flex-1 flex-col lg:flex-row">
           <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4 bg-surface p-4 lg:p-8">
-            {artwork.file_type === "video" ? (
-              <VideoPlayer key={artwork.id} artwork={artwork} />
-            ) : (
-              <img
-                src={assetUrl(artwork.file_url)}
-                alt={labelize(artwork.image_type)}
-                className={`${grouped.length ? "max-h-[calc(100vh-16rem)]" : "max-h-[calc(100vh-8rem)]"} max-w-full rounded-[3px] object-contain`}
-              />
-            )}
+            <WorkView key={artwork.id} artwork={artwork} short={grouped.length > 1} />
             {grouped.length > 1 && <VersionStrip versions={grouped} current={artwork.id} />}
           </section>
 

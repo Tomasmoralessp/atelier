@@ -18,7 +18,7 @@ import pipeline.remote
 import settings
 from database.models import Artwork, ArtworkColor
 from pipeline.file_metadata import file_date
-from pipeline.storage import FileType, get_file_extension, get_file_type
+from pipeline.storage import OTHER_IMAGE_EXTENSIONS, FileType, get_file_extension, get_file_type
 from pipeline.storage import is_readable_image, store_file
 
 NUM_COLOR_PALETTE = 5
@@ -181,7 +181,8 @@ def process_batch(
         if file_type == FileType.unknown:
             summary.skipped.append({"name": name, "reason": "not an image"})
             continue
-        if file_type == FileType.image and not is_readable_image(source):
+        readable = ext not in OTHER_IMAGE_EXTENSIONS
+        if file_type == FileType.image and readable and not is_readable_image(source):
             summary.skipped.append({"name": name, "reason": "unreadable image"})
             continue
 
@@ -192,7 +193,7 @@ def process_batch(
         seen_ids.add(file_id)
         parent = str(Path(name).parent)
         items.append({"id": file_id, "source": source, "name": name, "ext": ext,
-                      "file_type": file_type,
+                      "file_type": file_type, "readable": readable,
                       "taken_at": file_date(source, mtime),
                       "original_name": Path(name).name,
                       "source_folder": None if parent == "." else parent})
@@ -205,7 +206,8 @@ def process_batch(
     summary.duplicates += [item["name"] for item in items if item["id"] in known]
     items = [item for item in items if item["id"] not in known]
 
-    images = [item for item in items if item["file_type"] == FileType.image]
+    images = [item for item in items
+              if item["file_type"] == FileType.image and item["readable"]]
     # A server never classifies: images uploaded straight to it wait in the
     # queue (classified=False) until a desktop app does it (pipeline/worker.py).
     queue_images = settings.MODE == "remote"
@@ -223,7 +225,7 @@ def process_batch(
 
     try:
         for item in items:
-            pending = queue_images and item["file_type"] == FileType.image
+            pending = queue_images and item in images
             save_artwork(
                 session, artwork_metadata(item), item["source"], copy=copy,
                 classified=not pending,

@@ -18,6 +18,8 @@ export interface AppConfig {
   mcpEnabled: boolean;
   /** App that "Edit photo" opens; null means the default (Preview on a Mac). */
   editorApp: string | null;
+  /** App for files Atelier cannot show; null means the computer's default for each. */
+  openWithApp: string | null;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -27,6 +29,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   backupDir: null,
   mcpEnabled: true,
   editorApp: null,
+  openWithApp: null,
 };
 
 /** The config the app is currently running with (set once at startup). */

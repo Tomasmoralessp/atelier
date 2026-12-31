@@ -1,5 +1,4 @@
 import subprocess
-import time
 
 import pytest
 from PIL import Image, ImageDraw
@@ -93,26 +92,15 @@ def test_not_similar_is_remembered(three):
     assert client.get("/groups/suggestions").json()["sets"] == []
 
 
-def test_video_preview_and_playable_copy(start_app, tmp_path):
+def test_video_preview(start_app, tmp_path):
     exe = pytest.importorskip("imageio_ffmpeg").get_ffmpeg_exe()
     movie = tmp_path / "old.avi"
     subprocess.run([exe, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=161x121:d=2",
                     "-c:v", "mjpeg", str(movie)], check=True)
     client = start_app()
     id = add(client, movie)[0]
-    original = client.get(f"/videos/{id}.avi").content
     thumb = client.get(client.get(f"/artworks/{id}").json()["thumb_url"])
     assert thumb.status_code == 200 and thumb.content[:2] == b"\xff\xd8"
-    for _ in range(100):
-        state = client.get(f"/playable/{id}").json()
-        if state["status"] != "working":
-            break
-        time.sleep(0.1)
-    assert state["status"] == "ready"
-    assert b"ftyp" in client.get(state["url"]).content[:16]
-    assert client.get(f"/videos/{id}.avi").content == original
-    client.request("DELETE", "/artworks/", json={"artwork_ids": [id]})
-    assert client.get(state["url"]).status_code == 404
 
 
 def test_without_ffmpeg_videos_still_work(start_app, tmp_path, monkeypatch):
@@ -124,7 +112,22 @@ def test_without_ffmpeg_videos_still_work(start_app, tmp_path, monkeypatch):
     movie.write_bytes(b"not a real video")
     id = add(client, movie)[0]
     assert client.get(f"/thumbs/{id}.jpg").status_code == 404
-    assert client.get(f"/playable/{id}").json()["status"] == "unavailable"
+    assert client.get(f"/videos/{id}.mkv").content == b"not a real video"
+
+
+@pytest.mark.parametrize("mode", ["local", "remote"])
+def test_unusual_formats_are_kept(start_app, tmp_path, monkeypatch, mode):
+    client = start_app()
+    import settings
+
+    monkeypatch.setattr(settings, "MODE", mode)
+    raw = tmp_path / "photo.cr3"
+    raw.write_bytes(b"a raw photo")
+    work = client.get(f"/artworks/{add(client, raw)[0]}").json()
+    assert (work["file_type"], work["file_extension"]) == ("image", "cr3")
+    assert work["classified"] and work["image_type"] is None  # It never waits in the queue.
+    assert client.get(work["file_url"]).content == b"a raw photo"
+    assert client.get("/groups/suggestions").json() == {"pending": 0, "sets": []}
 
 
 def test_one_of_a_set_is_left_out(three):

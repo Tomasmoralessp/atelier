@@ -9,7 +9,13 @@ from PIL import Image
 IMAGE_EXTENSIONS = {
     ext for ext, fmt in Image.registered_extensions().items() if fmt in Image.OPEN
 }
-VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".wmv", ".flv", ".mpg",
+                    ".mpeg", ".mts", ".m2ts", ".3gp", ".ogv"}
+# Photos and drawings Pillow cannot read: kept as they are, with no labels or
+# colors. The app opens them with another program if it cannot show them.
+OTHER_IMAGE_EXTENSIONS = {".heic", ".heif", ".svg", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf",
+                          ".orf", ".rw2", ".pef", ".srw", ".kra", ".clip", ".xcf", ".ai", ".afphoto",
+                          ".afdesign", ".procreate"} - IMAGE_EXTENSIONS
 
 
 class FileType(enum.Enum):
@@ -33,7 +39,7 @@ def get_file_extension(file_path: Path) -> str:
 
 
 def get_file_type(ext: str) -> FileType:
-    if ext in IMAGE_EXTENSIONS:
+    if ext in IMAGE_EXTENSIONS or ext in OTHER_IMAGE_EXTENSIONS:
         return FileType.image
     if ext in VIDEO_EXTENSIONS:
         return FileType.video

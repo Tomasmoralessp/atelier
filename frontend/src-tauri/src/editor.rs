@@ -28,7 +28,7 @@ fn editor_app(app: &str) -> Result<PathBuf, String> {
       p.is_file()
     }
   });
-  found.ok_or_else(|| "The image editor is not there any more. Choose another one in Settings.".into())
+  found.ok_or_else(|| "That app is not there any more. Choose another one.".into())
 }
 
 /// Open a photo to edit it, in the app chosen in Settings. Without one: Preview on a Mac, the
@@ -37,10 +37,26 @@ fn editor_app(app: &str) -> Result<PathBuf, String> {
 pub fn open_in_editor(path: String, app: Option<String>) -> Result<(), String> {
   let file = edited_file(&path)?;
   let app = app.map(|a| editor_app(&a)).transpose()?;
+  let app = app.or_else(|| cfg!(target_os = "macos").then(|| "Preview".into()));
+  launch(&file, app)
+}
+
+/// Open a file Atelier cannot show, in the app chosen for it or else the computer's default one.
+#[tauri::command(async)]
+pub fn open_file(path: String, app: Option<String>) -> Result<(), String> {
+  let file = edited_file(&path)?;
+  let app = app.map(|a| editor_app(&a)).transpose()?;
+  launch(&file, app)
+}
+
+fn launch(file: &Path, app: Option<PathBuf>) -> Result<(), String> {
   if cfg!(target_os = "macos") {
-    let app = app.unwrap_or_else(|| "Preview".into());
-    let done = Command::new("open").arg("-a").arg(app).arg(&file).status().map_err(|e| e.to_string())?;
-    return if done.success() { Ok(()) } else { Err("That app could not open the photo".into()) };
+    let mut open = Command::new("open");
+    if let Some(app) = app {
+      open.arg("-a").arg(app);
+    }
+    let done = open.arg(file).status().map_err(|e| e.to_string())?;
+    return if done.success() { Ok(()) } else { Err("No app opened it. Choose another one.".into()) };
   }
   let mut command = if let Some(app) = app {
     Command::new(app)
@@ -49,7 +65,7 @@ pub fn open_in_editor(path: String, app: Option<String>) -> Result<(), String> {
   } else {
     Command::new("xdg-open")
   };
-  command.arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string())
+  command.arg(file).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

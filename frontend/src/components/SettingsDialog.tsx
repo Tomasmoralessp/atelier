@@ -3,7 +3,7 @@ import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { currentConfig, saveConfig, type AppConfig, type AppMode } from "@/lib/config";
-import { editorName, pickEditor } from "@/lib/editorApp";
+import { editorName, pickApp, pickEditor } from "@/lib/editorApp";
 import { resolveDataDir } from "@/lib/startup";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,11 @@ export function SettingsDialog() {
   const chooseEditor = async () => {
     const editorApp = await pickEditor();
     if (editorApp) setDraft((d) => ({ ...d, editorApp }));
+  };
+
+  const chooseOpenWith = async () => {
+    const openWithApp = await pickApp("Choose the app for files Atelier cannot show");
+    if (openWithApp) setDraft((d) => ({ ...d, openWithApp }));
   };
 
   const handleSave = async () => {
@@ -192,6 +197,26 @@ export function SettingsDialog() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">The app that opens when you edit a photo.</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Other formats</Label>
+          <div className="flex items-center gap-2">
+            <p className="flex-1 truncate text-sm">
+              {draft.openWithApp ? editorName(draft.openWithApp) : "The default app for each"}
+            </p>
+            {draft.openWithApp && (
+              <Button variant="ghost" onClick={() => setDraft({ ...draft, openWithApp: null })}>
+                Use default
+              </Button>
+            )}
+            <Button variant="outline" onClick={chooseOpenWith}>
+              Change…
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The app for videos and photos Atelier cannot show, such as MKV.
+          </p>
         </div>
 
         <Button onClick={handleSave}>{needsRestart ? "Save and restart" : "Save"}</Button>

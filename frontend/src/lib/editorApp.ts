@@ -8,11 +8,11 @@ export function editorName(app: string | null): string {
   return (app.split(/[\\/]/).pop() ?? app).replace(/\.(app|exe)$/i, "");
 }
 
-/** Ask for the app that opens the photos. null when cancelled. */
-export async function pickEditor(): Promise<string | null> {
+/** Ask for an app. null when cancelled. */
+export async function pickApp(title: string): Promise<string | null> {
   const chosen = await open({
     multiple: false,
-    title: "Choose the app to edit photos",
+    title,
     ...(isMac && {
       defaultPath: "/Applications",
       filters: [{ name: "Apps", extensions: ["app"] }],
@@ -20,3 +20,5 @@ export async function pickEditor(): Promise<string | null> {
   });
   return typeof chosen === "string" ? chosen : null;
 }
+
+export const pickEditor = () => pickApp("Choose the app to edit photos");

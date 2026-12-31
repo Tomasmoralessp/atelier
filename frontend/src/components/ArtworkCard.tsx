@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { Check, Info, Layers, Play, RotateCw } from "lucide-react";
-import { assetUrl, formatDate, labelize, needsCopy, type Artwork } from "@/lib/api";
+import { assetUrl, formatDate, labelize, type Artwork } from "@/lib/api";
 import { sectionOf } from "@/lib/sections";
 import { learnRatio, ratioOf } from "@/lib/ratios";
 import { PaletteStrip } from "@/components/ColorSwatches";
@@ -26,6 +26,7 @@ export function ArtworkCard({
 }) {
   const [flipped, setFlipped] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [broken, setBroken] = useState(false); // no thumbnail, and it cannot be shown either
   const [playing, setPlaying] = useState(false);
   const [ratio, setRatio] = useState(() => ratioOf(artwork.id));
   const src = assetUrl(artwork.file_url);
@@ -68,6 +69,7 @@ export function ArtworkCard({
                 <video
                   src={src}
                   preload="metadata"
+                  onError={() => setBroken(true)}
                   muted
                   playsInline
                   className="size-full object-cover"
@@ -99,10 +101,18 @@ export function ArtworkCard({
                       ),
                     )
                   }
-                  onError={() => setThumbFailed(true)}
-                  onMouseOver={() => setPlaying(isVideo && !needsCopy(artwork))}
+                  onError={() => (hasThumb ? setThumbFailed(true) : setBroken(true))}
+                  onMouseOver={() => setPlaying(isVideo)}
                   className="size-full object-cover"
                 />
+              )}
+              {broken && (
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-surface px-3 text-center">
+                  <span className="text-lg font-semibold">
+                    {artwork.file_extension.toUpperCase()}
+                  </span>
+                  <span className="max-w-full truncate text-xs text-muted-foreground">{name}</span>
+                </span>
               )}
               {playing && hasThumb && (
                 <video
@@ -112,6 +122,7 @@ export function ArtworkCard({
                   loop
                   playsInline
                   onMouseOut={() => setPlaying(false)}
+                  onError={() => setPlaying(false)} // A format that does not play here.
                   className="absolute inset-0 size-full object-cover"
                 />
               )}
