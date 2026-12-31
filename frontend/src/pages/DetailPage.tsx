@@ -3,11 +3,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { assetUrl, formatDate, labelize, type ArtworkFilters } from "@/lib/api";
-import { useArtwork, useArtworks, useDeleteArtworks } from "@/lib/queries";
+import { loadOrder, saveOrder } from "@/lib/browseOrder";
+import { useArtwork, useArtworks, useDeleteArtworks, useMoveTo } from "@/lib/queries";
+import { sectionOf } from "@/lib/sections";
 import { loadFilters } from "@/lib/filterStore";
 import { copyWorks } from "@/lib/copyWorks";
 import { isTauri } from "@/lib/utils";
 import { ColorSwatches } from "@/components/ColorSwatches";
+import { EditPhoto } from "@/components/EditPhoto";
 import { ReviewPanel } from "@/components/ReviewPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -33,19 +36,29 @@ export default function DetailPage() {
   const { data: siblings = [] } = useArtworks(filters);
   const deleteArtworks = useDeleteArtworks();
 
-  const index = siblings.findIndex((a) => a.id === id);
-  const prev = index > 0 ? siblings[index - 1] : undefined;
-  const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : undefined;
+  const seen = loadOrder();
+  const order = seen.includes(id!) ? seen : siblings.map((a) => a.id);
+  const index = order.indexOf(id!);
+  const prev = index > 0 ? order[index - 1] : undefined;
+  const next = index >= 0 ? order[index + 1] : undefined;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowLeft" && prev) navigate(`/artwork/${prev.id}`);
-      if (e.key === "ArrowRight" && next) navigate(`/artwork/${next.id}`);
+      if (
+        (e.target as HTMLElement).closest(
+          "input, textarea, [role=dialog], [role=listbox], [role=alertdialog]",
+        )
+      )
+        return;
+      if (e.key === "ArrowLeft" && prev) navigate(`/artwork/${prev}`);
+      if (e.key === "ArrowRight" && next) navigate(`/artwork/${next}`);
       if (e.key === "Escape") navigate("/");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [prev, next, navigate]);
+
+  const { mutate: move, isPending: moving } = useMoveTo();
 
   const handleCopy = async () => {
     if (!artwork) return;
@@ -61,8 +74,10 @@ export default function DetailPage() {
     if (!artwork) return;
     try {
       await deleteArtworks.mutateAsync([artwork.id]);
+      saveOrder(order.filter((x) => x !== artwork.id));
       toast.success("Artwork deleted");
-      navigate("/");
+      const following = next ?? prev; // Go on reviewing instead of back to the start.
+      navigate(following ? `/artwork/${following}` : "/", { replace: true });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not delete artwork");
     }
@@ -70,19 +85,24 @@ export default function DetailPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between border-b border-border px-6 py-4">
+      <header className="flex items-center justify-between border-b border-border px-4 py-3">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/">
-            <ArrowLeft className="size-4" /> Back to grid
+            <ArrowLeft className="size-4" /> All works
           </Link>
         </Button>
         <div className="flex items-center gap-1">
+          {index >= 0 && (
+            <span className="px-2 text-sm tabular-nums text-muted-foreground">
+              {(index + 1).toLocaleString()} of {order.length.toLocaleString()}
+            </span>
+          )}
           <Button
             variant="ghost"
             size="icon"
             disabled={!prev}
             aria-label="Previous artwork"
-            onClick={() => prev && navigate(`/artwork/${prev.id}`)}
+            onClick={() => prev && navigate(`/artwork/${prev}`)}
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -91,7 +111,7 @@ export default function DetailPage() {
             size="icon"
             disabled={!next}
             aria-label="Next artwork"
-            onClick={() => next && navigate(`/artwork/${next.id}`)}
+            onClick={() => next && navigate(`/artwork/${next}`)}
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -112,82 +132,106 @@ export default function DetailPage() {
 
       {artwork && (
         <div className="flex flex-1 flex-col lg:flex-row">
-          <section className="flex flex-1 items-center justify-center bg-surface p-6 lg:p-12">
+          <section className="flex flex-1 items-center justify-center bg-surface p-4 lg:p-8">
             {artwork.file_type === "video" ? (
               <video
                 src={assetUrl(artwork.file_url)}
                 controls
-                className="max-h-[calc(100vh-10rem)] max-w-full rounded-md"
+                className="max-h-[calc(100vh-8rem)] max-w-full rounded-[3px]"
               />
             ) : (
               <img
                 src={assetUrl(artwork.file_url)}
                 alt={labelize(artwork.image_type)}
-                className="max-h-[calc(100vh-10rem)] max-w-full rounded-md object-contain"
+                className="max-h-[calc(100vh-8rem)] max-w-full rounded-[3px] object-contain"
               />
             )}
           </section>
 
-          <aside className="w-full shrink-0 space-y-6 border-t border-border px-6 py-8 lg:h-[calc(100vh-69px)] lg:w-96 lg:overflow-y-auto lg:border-l lg:border-t-0">
-            <div>
-              <h2 className="text-lg">{labelize(artwork.image_type)}</h2>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                {artwork.file_extension} · {artwork.file_type} ·{" "}
-                <span className={artwork.reviewed ? "text-emerald-600" : "text-destructive"}>
-                  {artwork.reviewed ? "Reviewed" : "Pending review"}
-                </span>
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
+          <aside className="w-full shrink-0 space-y-6 border-t border-border px-6 py-8 lg:h-[calc(100vh-57px)] lg:w-88 lg:overflow-y-auto lg:border-l lg:border-t-0">
+            <div className="space-y-1">
+              <h2 className="text-xl">{labelize(artwork.image_type)}</h2>
+              <p className="text-sm text-muted-foreground">
                 {formatDate(artwork.taken_at ?? artwork.added_at)}
-                {artwork.original_name && (
-                  <>
-                    {" · "}
-                    <span className="break-all">
-                      {artwork.source_folder ? `${artwork.source_folder}/` : ""}
-                      {artwork.original_name}
-                    </span>
-                  </>
-                )}
+                {artwork.reviewed ? ", reviewed" : ", pending review"}
               </p>
+              {artwork.original_name && (
+                <p
+                  className="truncate text-sm text-muted-foreground"
+                  title={[artwork.source_folder, artwork.original_name].filter(Boolean).join("/")}
+                >
+                  {artwork.original_name}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs uppercase tracking-wide text-muted-foreground">Palette</h3>
-              <ColorSwatches colors={artwork.colors} size="lg" />
-            </div>
-
-            <div className="space-y-2 border-t border-border pt-5">
-              <h3 className="text-xs uppercase tracking-wide text-muted-foreground">
-                Quick review
-              </h3>
-              <ReviewPanel artwork={artwork} />
-            </div>
-
-            <div className="flex gap-2 border-t border-border pt-5">
-              {isTauri && (
-                <Button variant="outline" size="sm" className="flex-1" onClick={handleCopy}>
-                  <Copy className="size-4" /> Copy
-                </Button>
+              {isTauri && artwork.file_type === "image" && (
+                <EditPhoto key={artwork.id} artwork={artwork} />
               )}
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="flex-1 text-destructive">
-                    <Trash2 className="size-4" /> Delete
+              <div className="flex gap-2 [&>button]:flex-1">
+                {isTauri && (
+                  <Button variant="outline" size="sm" onClick={handleCopy}>
+                    <Copy className="size-4" /> Copy
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete this artwork?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently remove the file and its data. This cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+                )}
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" size="sm" className="text-destructive">
+                      <Trash2 className="size-4" /> Delete
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this artwork?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently remove the file and its data. This cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="font-sans text-sm font-medium">Whose work is it?</h3>
+              <div className="flex rounded-lg bg-secondary p-0.5">
+                {(["own", "reference"] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={moving}
+                    aria-pressed={sectionOf(artwork) === key}
+                    onClick={() =>
+                      move(
+                        { target: key, works: [artwork] },
+                        { onError: (e) => toast.error(e.message) },
+                      )
+                    }
+                    className={`flex-1 rounded-md px-2 py-1.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+                      sectionOf(artwork) === key
+                        ? "bg-background font-medium shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {key === "own" ? "My work" : "Reference"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="font-sans text-sm font-medium">Palette</h3>
+              <ColorSwatches colors={artwork.colors} />
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <h3 className="font-sans text-sm font-medium">Labels</h3>
+              <ReviewPanel artwork={artwork} />
             </div>
           </aside>
         </div>

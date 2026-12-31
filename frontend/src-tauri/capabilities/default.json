@@ -16,6 +16,12 @@
         },
         {
           "path": "$TEMP/atelier-clipboard/**"
+        },
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
         }
       ]
     },
@@ -33,6 +39,12 @@
         },
         {
           "path": "$APPCONFIG/**"
+        },
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
         }
       ]
     },
@@ -44,6 +56,12 @@
         },
         {
           "path": "$TEMP/atelier-clipboard/**"
+        },
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
         }
       ]
     },
@@ -61,6 +79,12 @@
         },
         {
           "path": "$APPCONFIG/**"
+        },
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
         }
       ]
     },
@@ -96,6 +120,28 @@
       "allow": [
         {
           "path": "$APPCONFIG/**"
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-read-file",
+      "allow": [
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
+        }
+      ]
+    },
+    {
+      "identifier": "fs:allow-stat",
+      "allow": [
+        {
+          "path": "$TEMP/atelier-edit"
+        },
+        {
+          "path": "$TEMP/atelier-edit/**"
         }
       ]
     },

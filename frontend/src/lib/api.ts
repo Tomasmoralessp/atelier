@@ -229,6 +229,13 @@ export const api = {
       });
     }
   },
+  /** Store a file with its details already known. */
+  ingest: (file: File, metadata: Record<string, unknown>) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("metadata", JSON.stringify(metadata));
+    return request<{ status: string }>(`/artworks/ingest`, { method: "POST", body: form });
+  },
   exportZip: async (ids: string[]): Promise<Blob> => {
     const res = await fetch(`${API_BASE}/artworks/export`, {
       method: "POST",

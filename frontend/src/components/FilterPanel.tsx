@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Plus, RotateCcw, Search, X } from "lucide-react";
+import { Collapsible } from "radix-ui";
+import { ChevronDown, Plus, Search, X } from "lucide-react";
 import {
   IMAGE_TYPES,
   SUBJECTS,
@@ -12,7 +13,8 @@ import {
   type Subject,
   type Technique,
 } from "@/lib/api";
-import { useExtensions, useFolders, useYears } from "@/lib/queries";
+import { useExtensions, useFolders, useTags, useYears } from "@/lib/queries";
+import { isSectionTag } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +32,7 @@ import { TagMultiSelect } from "@/components/TagMultiSelect";
 
 const ANY = "__any__";
 
+const MAX_TAG_CHIPS = 14; // more than this go in a searchable list
 const RECENT_YEARS = 6; // older years are grouped under "Earlier"
 
 /** Folder labels without the part every folder shares (e.g. "ari/"). */
@@ -47,14 +50,43 @@ function hexToRgbString(hex: string) {
   return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+const OPEN_KEY = "atelier-open-filters";
+function loadOpen(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+/** A group that folds away and still says what is chosen inside. */
+function Section({
+  title,
+  value,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  value?: string | undefined;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(() => loadOpen()[title] ?? defaultOpen);
+  const change = (next: boolean) => {
+    setOpen(next);
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ ...loadOpen(), [title]: next }));
+  };
   return (
-    <section className="space-y-2.5 py-5 last:pb-0">
-      <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {title}
+    <Collapsible.Root open={open} onOpenChange={change}>
+      <h3>
+        <Collapsible.Trigger className="group flex h-11 w-full font-sans items-center gap-2 rounded-md text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="font-medium">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-right text-xs text-primary">{value}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+        </Collapsible.Trigger>
       </h3>
-      {children}
-    </section>
+      <Collapsible.Content className="space-y-2.5 pb-4 pt-0.5">{children}</Collapsible.Content>
+    </Collapsible.Root>
   );
 }
 
@@ -73,10 +105,10 @@ function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors",
+        "inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-border text-foreground hover:border-primary/50 hover:bg-accent/50",
+          ? "border-primary/60 bg-accent text-accent-foreground"
+          : "border-border text-foreground hover:bg-accent/50",
       )}
     >
       {children}
@@ -95,7 +127,7 @@ function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex rounded-lg border border-border p-0.5">
+    <div className="flex rounded-lg bg-secondary p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -103,9 +135,9 @@ function Segmented<T extends string>({
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex-1 rounded-md px-2 py-1.5 text-xs transition-colors",
+            "flex-1 rounded-md px-2 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
             o.value === value
-              ? "bg-primary text-primary-foreground shadow-sm"
+              ? "bg-background font-medium text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -185,6 +217,13 @@ export function FilterPanel({
     onChange(next as ArtworkFilters);
   };
 
+  const { data: allTags = [] } = useTags();
+  const tags = allTags.filter((t) => !isSectionTag(t)); // Those are the tabs above the grid.
+  const tagIds = filters.tag_ids ?? [];
+  const toggleTag = (id: number) => {
+    const next = tagIds.includes(id) ? tagIds.filter((t) => t !== id) : [...tagIds, id];
+    set({ tag_ids: next.length ? next : undefined });
+  };
   const activeCount = Object.keys(filters).filter((k) => !NEUTRAL_KEYS.has(k)).length;
   const recentYears = years.slice(0, RECENT_YEARS);
   const earlier = years.slice(RECENT_YEARS);
@@ -193,27 +232,22 @@ export function FilterPanel({
   const folderNames = shortFolderNames(folders.map((f) => f.folder));
   const showsImages = filters.file_type !== "video";
 
+  const typeValue = [
+    FILE_TYPE_OPTIONS.find((o) => o.value === filters.file_type)?.label,
+    ...[filters.image_type, filters.subject, filters.art_technique].map((v) => v && labelize(v)),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   return (
     <div className="divide-y divide-border">
-      <div className="space-y-3 pb-5">
-        <div className="flex h-7 items-center justify-between">
-          <h2 className="text-sm font-medium">Filters</h2>
-          {activeCount > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => onChange(filters.sort ? { sort: filters.sort } : {})}
-            >
-              <RotateCcw className="size-3" /> Clear {activeCount}
-            </Button>
-          )}
-        </div>
+      <div className="space-y-2.5 pb-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             placeholder="Search file names"
+            aria-label="Search file names"
             value={filters.q ?? ""}
             onChange={(e) => set({ q: e.target.value || undefined })}
             className="pl-8"
@@ -224,17 +258,60 @@ export function FilterPanel({
           options={SORT_OPTIONS}
           onChange={(v) => set({ sort: v === "newest" ? undefined : v })}
         />
+        {activeCount > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={() => onChange(filters.sort ? { sort: filters.sort } : {})}
+          >
+            <X className="size-3.5" /> Clear {activeCount}{" "}
+            {activeCount === 1 ? "filter" : "filters"}
+          </Button>
+        )}
       </div>
 
-      {years.length > 0 && (
-        <Section title="Year">
+      <Section
+        title="Tags"
+        defaultOpen
+        value={tags
+          .filter((t) => tagIds.includes(t.id))
+          .map((t) => t.name)
+          .join(", ")}
+      >
+        {tags.length > 0 && tags.length <= MAX_TAG_CHIPS ? (
           <div className="flex flex-wrap gap-1.5">
-            <Chip
-              active={!filters.year && !filters.until_year}
-              onClick={() => set({ year: undefined, until_year: undefined })}
-            >
-              All
-            </Chip>
+            {tags.map((t) => (
+              <Chip key={t.id} active={tagIds.includes(t.id)} onClick={() => toggleTag(t.id)}>
+                {t.name}
+              </Chip>
+            ))}
+          </div>
+        ) : (
+          <TagMultiSelect
+            value={tagIds}
+            onChange={(ids) => set({ tag_ids: ids.length ? ids : undefined })}
+          />
+        )}
+        <div className="flex items-center justify-between pt-1">
+          <Label htmlFor="pending" className="text-sm font-normal">
+            Only pending review
+          </Label>
+          <Switch
+            id="pending"
+            checked={filters.reviewed === false}
+            onCheckedChange={(c) => set({ reviewed: c ? false : undefined })}
+          />
+        </div>
+      </Section>
+
+      {years.length > 0 && (
+        <Section
+          title="Year"
+          defaultOpen
+          value={filters.year?.toString() ?? (filters.until_year ? "Earlier" : undefined)}
+        >
+          <div className="flex flex-wrap gap-1.5">
             {recentYears.map(({ year, count }) => (
               <Chip
                 key={year}
@@ -244,7 +321,7 @@ export function FilterPanel({
                 }
               >
                 {year}
-                <span className="text-[10px] opacity-60">{count}</span>
+                <span className="tabular-nums text-muted-foreground">{count}</span>
               </Chip>
             ))}
             {earlierUntil && (
@@ -258,7 +335,7 @@ export function FilterPanel({
                 }
               >
                 Earlier
-                <span className="text-[10px] opacity-60">{earlierCount}</span>
+                <span className="tabular-nums text-muted-foreground">{earlierCount}</span>
               </Chip>
             )}
           </div>
@@ -266,14 +343,8 @@ export function FilterPanel({
       )}
 
       {folders.length > 0 && (
-        <Section title="Folder">
+        <Section title="Folder" value={folderNames.get(filters.source_folder ?? "")}>
           <div className="flex flex-wrap gap-1.5">
-            <Chip
-              active={!filters.source_folder}
-              onClick={() => set({ source_folder: undefined })}
-            >
-              All
-            </Chip>
             {folders.map(({ folder, count }) => (
               <Chip
                 key={folder}
@@ -285,14 +356,14 @@ export function FilterPanel({
                 <span className="max-w-40 truncate" title={folder}>
                   {folderNames.get(folder)}
                 </span>
-                <span className="text-[10px] opacity-60">{count}</span>
+                <span className="tabular-nums text-muted-foreground">{count}</span>
               </Chip>
             ))}
           </div>
         </Section>
       )}
 
-      <Section title="Kind">
+      <Section title="Type" value={typeValue}>
         <Segmented
           value={filters.file_type ?? "all"}
           options={FILE_TYPE_OPTIONS}
@@ -324,7 +395,10 @@ export function FilterPanel({
         )}
       </Section>
 
-      <Section title="Colors">
+      <Section
+        title="Colors"
+        value={filters.colors?.length ? `${filters.colors.length} chosen` : undefined}
+      >
         <div className="flex items-center gap-2">
           <input
             type="color"
@@ -373,32 +447,9 @@ export function FilterPanel({
         )}
       </Section>
 
-      <Section title="Organize">
-        <TagMultiSelect
-          value={filters.tag_ids ?? []}
-          onChange={(ids) => set({ tag_ids: ids.length ? ids : undefined })}
-        />
-        <div className="flex items-center justify-between pt-1">
-          <Label htmlFor="pending" className="text-sm font-normal">
-            Only pending review
-          </Label>
-          <Switch
-            id="pending"
-            checked={filters.reviewed === false}
-            onCheckedChange={(c) => set({ reviewed: c ? false : undefined })}
-          />
-        </div>
-      </Section>
-
       {extensions.length > 1 && (
-        <Section title="Format">
+        <Section title="File format" value={filters.file_extension?.toUpperCase()}>
           <div className="flex flex-wrap gap-1.5">
-            <Chip
-              active={!filters.file_extension}
-              onClick={() => set({ file_extension: undefined })}
-            >
-              All
-            </Chip>
             {extensions.map((ext) => (
               <Chip
                 key={ext}

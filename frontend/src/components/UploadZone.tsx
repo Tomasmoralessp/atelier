@@ -76,50 +76,58 @@ export function UploadZone() {
   };
 
   return (
-    <div className="space-y-2">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (!busy) uploadFiles(Array.from(e.dataTransfer.files));
+      }}
+      className={`rounded-lg border border-dashed p-2 transition-colors ${
+        dragging ? "border-primary bg-accent/60" : "border-border"
+      }`}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          uploadFiles(Array.from(e.target.files ?? []));
+          e.target.value = "";
         }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          if (!busy) uploadFiles(Array.from(e.dataTransfer.files));
-        }}
-        onClick={() => !busy && inputRef.current?.click()}
-        className={`cursor-pointer rounded-lg border border-dashed p-6 text-center transition-colors ${
-          dragging ? "border-primary bg-accent/60" : "border-border hover:border-primary/50"
-        }`}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            uploadFiles(Array.from(e.target.files ?? []));
-            e.target.value = "";
-          }}
-        />
-        <UploadCloud className="mx-auto size-5 text-muted-foreground" />
-        <p className="mt-2 text-sm text-foreground">Drop files here</p>
-        <p className="text-xs text-muted-foreground">or click to browse</p>
-        {progress && (
-          <div className="mt-3 space-y-1">
-            <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} />
-            <p className="text-xs text-muted-foreground">
-              Importing {progress.done} / {progress.total}…
-            </p>
-          </div>
-        )}
-      </div>
-      {canImportFolder && (
-        <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={importFolder}>
-          <FolderInput className="size-4" /> Import folder…
-        </Button>
+      />
+      {progress ? (
+        <div className="space-y-1.5 px-1 py-1" role="status">
+          <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} />
+          <p className="text-xs tabular-nums text-muted-foreground">
+            Importing {progress.done} of {progress.total}…
+          </p>
+        </div>
+      ) : (
+        <div className="flex gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="flex-1"
+            onClick={() => inputRef.current?.click()}
+          >
+            <UploadCloud className="size-4" /> Add files
+          </Button>
+          {canImportFolder && (
+            <Button variant="ghost" size="sm" className="flex-1" onClick={importFolder}>
+              <FolderInput className="size-4" /> Add folder
+            </Button>
+          )}
+        </div>
       )}
+      <p className="pb-1 pt-0.5 text-center text-xs text-muted-foreground">
+        {dragging ? "Drop to add them" : "or drop files here"}
+      </p>
       <ImportSummaryDialog summary={summary} onClose={() => setSummary(null)} />
     </div>
   );

@@ -37,12 +37,12 @@ import { isTauri } from "@/lib/utils";
 import { ArtworkCard } from "@/components/ArtworkCard";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { useSelectionContainer } from "@air/react-drag-to-select";
+import { saveOrder } from "@/lib/browseOrder";
 import { FilterPanel } from "@/components/FilterPanel";
 import { TagManager } from "@/components/TagManager";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { UploadZone } from "@/components/UploadZone";
 import { Button } from "@/components/ui/button";
-import { useTheme } from "@/lib/theme";
 
 import {
   Dialog,
@@ -99,7 +99,6 @@ function QueueBadge() {
 
 export default function GridPage() {
   const navigate = useNavigate();
-  const { theme } = useTheme();
   const [filters, setFilters] = useState<ArtworkFilters>({});
   const claudeView = useClaudeView();
   const [selected, setSelected] = useState<string[]>([]);
@@ -282,19 +281,41 @@ export default function GridPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-background/85 px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="min-w-0">
-            {!isTauri && <h1 className="truncate text-base tracking-tight sm:text-xl">Atelier</h1>}
-            <p
-              className={`truncate text-muted-foreground ${
-                isTauri
-                  ? "hidden text-base tracking-tight xs:block sm:text-xl"
-                  : "hidden text-xs sm:block"
-              }`}
-            >
-              {items.length} piece{items.length === 1 ? "" : "s"} in the archive
-            </p>
-          </div>
+        <div className="flex min-w-0 items-center gap-4">
+          <h1 className="sr-only">Atelier</h1>
+          {claudeView ? (
+            <div className="flex min-w-0 items-center gap-3">
+              <p className="min-w-0 truncate text-xl font-semibold tracking-tight">
+                {claudeView.title}{" "}
+                <span className="text-sm font-normal tabular-nums tracking-normal text-muted-foreground">
+                  {items.length} from Claude
+                </span>
+              </p>
+              <Button size="sm" variant="outline" onClick={clearClaudeView}>
+                Show all
+              </Button>
+            </div>
+          ) : (
+            <nav aria-label="Section" className="flex min-w-0 gap-5 overflow-x-auto">
+              {SECTIONS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  aria-pressed={section === key}
+                  onClick={() => changeSection(key)}
+                  className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-sm py-1 text-lg font-semibold tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-xl ${
+                    section === key
+                      ? "text-foreground"
+                      : "text-muted-foreground/80 hover:text-foreground"
+                  }`}
+                >
+                  {label}{" "}
+                  <span className="text-sm font-normal tabular-nums tracking-normal text-muted-foreground">
+                    {counts[key].toLocaleString()}
+                  </span>
+                </button>
+              ))}
+            </nav>
+          )}
           <QueueBadge />
         </div>
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
@@ -342,7 +363,7 @@ export default function GridPage() {
           <div className="hidden items-center gap-0.5 sm:flex sm:gap-1">
             <Dialog>
               <DialogTrigger asChild>
-                <Button variant="ghost" size="sm">
+                <Button variant="ghost" size="sm" aria-label="Manage tags" title="Manage tags">
                   <Tags className="size-4" />
                 </Button>
               </DialogTrigger>
@@ -375,47 +396,17 @@ export default function GridPage() {
       </header>
 
       <div className="flex">
-        <aside className="sticky top-[73px] hidden h-[calc(100vh-73px)] w-72 shrink-0 overflow-y-auto border-r border-border bg-surface px-5 py-6 lg:block">
+        <aside className="sticky top-[69px] hidden h-[calc(100vh-69px)] w-72 shrink-0 overflow-y-auto border-r border-border bg-surface px-5 py-6 lg:block">
           <UploadZone />
           <div className="mt-6">
             <FilterPanel filters={filters} onChange={changeFilters} />
           </div>
         </aside>
 
-        <main className="flex-1 px-6 py-8">
+        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6">
           <div className="mb-6 lg:hidden">
             <UploadZone />
           </div>
-          {claudeView && (
-            <div className="mb-6 flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-2">
-              <p className="min-w-0 truncate text-sm">
-                {claudeView.title}{" "}
-                <span className="text-muted-foreground">({items.length}, from Claude)</span>
-              </p>
-              <Button size="sm" variant="outline" onClick={clearClaudeView}>
-                Show all
-              </Button>
-            </div>
-          )}
-          {!claudeView && (
-            <nav
-              aria-label="Section"
-              className="mb-6 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-secondary p-1"
-            >
-              {SECTIONS.map(({ key, label }) => (
-                <button
-                  key={key}
-                  aria-pressed={section === key}
-                  onClick={() => changeSection(key)}
-                  className={`whitespace-nowrap rounded-md px-3 py-1 text-sm ${
-                    section === key ? "bg-background shadow-sm" : "text-muted-foreground"
-                  }`}
-                >
-                  {label} <span className="text-muted-foreground">{counts[key]}</span>
-                </button>
-              ))}
-            </nav>
-          )}
           {isLoading && (
             <div className="flex justify-center py-24 text-muted-foreground">
               <Loader2 className="size-5 animate-spin" />
@@ -430,30 +421,33 @@ export default function GridPage() {
             <p className="py-24 text-center text-sm text-muted-foreground">
               {counts.all
                 ? "Nothing in this section. Select works and move them here."
-                : "Nothing here yet — drop some files to begin."}
+                : "Nothing here yet. Add some files to begin."}
             </p>
           )}
 
           <div className="relative">
             <DragSelection />
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div className="flex flex-wrap gap-x-3 gap-y-4 [--row:130px] sm:[--row:230px]">
               {items.slice(0, visibleCount).map((artwork, index) => (
-                <div
+                <ArtworkCard
                   key={artwork.id}
-                  ref={(el) => {
+                  artwork={artwork}
+                  tileRef={(el) => {
                     if (el) cardRefs.current.set(artwork.id, el);
                     else cardRefs.current.delete(artwork.id);
                   }}
-                >
-                  <ArtworkCard
-                    artwork={artwork}
-                    selected={selectedSet.has(artwork.id)}
-                    selectionMode={selectionMode}
-                    onSelect={(e) => handleSelect(index, e)}
-                    onOpen={() => navigate(`/artwork/${artwork.id}`)}
-                  />
-                </div>
+                  selected={selectedSet.has(artwork.id)}
+                  selectionMode={selectionMode}
+                  showSection={section === "all"}
+                  onSelect={(e) => handleSelect(index, e)}
+                  onOpen={() => {
+                    saveOrder(items.map((i) => i.id));
+                    navigate(`/artwork/${artwork.id}`);
+                  }}
+                />
               ))}
+              {/* Takes the rest of the last row, so its photos are not stretched. */}
+              <div aria-hidden className="h-0 grow-[100000]" />
             </div>
             {visibleCount < items.length && <LoadMore onVisible={showMore} />}
           </div>
@@ -479,15 +473,17 @@ export default function GridPage() {
             </PopoverTrigger>
             <PopoverContent className="w-52 p-1" align="center">
               <div className="max-h-64 overflow-y-auto">
-                {tags.filter((t) => !isSectionTag(t)).map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => void applyTagToSelection(t.id)}
-                    className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent"
-                  >
-                    {t.name}
-                  </button>
-                ))}
+                {tags
+                  .filter((t) => !isSectionTag(t))
+                  .map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => void applyTagToSelection(t.id)}
+                      className="w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent"
+                    >
+                      {t.name}
+                    </button>
+                  ))}
                 {!tags.length && <p className="p-2 text-xs text-muted-foreground">No tags yet.</p>}
               </div>
             </PopoverContent>

@@ -1,4 +1,5 @@
 mod backend;
+mod editor;
 
 use tauri::{Manager, RunEvent};
 
@@ -12,7 +13,9 @@ pub fn run() {
     .manage(backend::BackendProcess::default())
     .invoke_handler(tauri::generate_handler![
       backend::start_backend,
-      backend::default_data_dir
+      backend::default_data_dir,
+      editor::open_in_editor,
+      editor::edited_file_id
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

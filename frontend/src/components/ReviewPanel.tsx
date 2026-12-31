@@ -63,7 +63,7 @@ export function ReviewPanel({ artwork, compact }: { artwork: Artwork; compact?: 
       {isImage && (
         <>
           <div className="space-y-1.5">
-            <Label className="text-xs uppercase tracking-wide text-muted-foreground">Type</Label>
+            <Label className="text-xs font-normal text-muted-foreground">Type</Label>
             <Select value={imageType} onValueChange={(v) => setImageType(v as ImageType)}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Not set" />
@@ -79,7 +79,7 @@ export function ReviewPanel({ artwork, compact }: { artwork: Artwork; compact?: 
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs uppercase tracking-wide text-muted-foreground">Subject</Label>
+            <Label className="text-xs font-normal text-muted-foreground">Subject</Label>
             <Select value={subject} onValueChange={(v) => setSubject(v as Subject)}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Not set" />
@@ -95,9 +95,7 @@ export function ReviewPanel({ artwork, compact }: { artwork: Artwork; compact?: 
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-              Technique
-            </Label>
+            <Label className="text-xs font-normal text-muted-foreground">Technique</Label>
             <Select value={technique} onValueChange={(v) => setTechnique(v as Technique)}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Not set" />
@@ -115,7 +113,7 @@ export function ReviewPanel({ artwork, compact }: { artwork: Artwork; compact?: 
       )}
 
       <div className="space-y-1.5">
-        <Label className="text-xs uppercase tracking-wide text-muted-foreground">Tags</Label>
+        <Label className="text-xs font-normal text-muted-foreground">Tags</Label>
         <TagMultiSelect value={tagIds} onChange={setTagIds} />
       </div>
 

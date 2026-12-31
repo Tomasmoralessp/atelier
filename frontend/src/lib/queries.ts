@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ArtworkFilters } from "./api";
+import { api, type Artwork, type ArtworkFilters } from "./api";
+import { moveTo } from "./sections";
+import type { Edit } from "./editWork";
 
 export function useArtworks(filters: ArtworkFilters) {
   return useQuery({
@@ -72,6 +74,26 @@ export function useDeleteTag() {
   });
 }
 
+export function useMoveTo() {
+  const invalidate = useInvalidateArtworks();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ target, works }: { target: "own" | "reference"; works: Artwork[] }) =>
+      moveTo(target, works),
+    onSettled: () => {
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["tags"] });
+    },
+  });
+}
+export function useReplaceArtwork() {
+  const invalidate = useInvalidateArtworks();
+  return useMutation({
+    mutationFn: async ({ work, edit }: { work: Artwork; edit: Edit }) =>
+      (await import("@/lib/editWork")).replaceWithEdit(work, edit),
+    onSettled: invalidate,
+  });
+}
 export function useDeleteArtworks() {
   const invalidate = useInvalidateArtworks();
   return useMutation({
