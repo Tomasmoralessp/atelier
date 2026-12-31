@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { Maximize2, RotateCw } from "lucide-react";
 import { assetUrl, formatDate, labelize, type Artwork } from "@/lib/api";
+import { sectionOf } from "@/lib/sections";
 import { ColorSwatches } from "@/components/ColorSwatches";
 
 export function ArtworkCard({
@@ -61,6 +62,12 @@ export function ArtworkCard({
               onError={() => setThumbFailed(true)}
               className="size-full object-cover"
             />
+          )}
+
+          {sectionOf(artwork) === "reference" && (
+            <span className="absolute bottom-2 left-2 rounded-full bg-card/90 px-2 py-0.5 text-[10px] text-muted-foreground shadow-sm">
+              Reference
+            </span>
           )}
 
           {!artwork.classified && (

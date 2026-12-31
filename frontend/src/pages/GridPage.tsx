@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Copy, Download, Loader2, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Bookmark, Copy, Download, Loader2, Palette, Trash2 } from "lucide-react";
 import { TagsMenuItem, SettingsMenuItem } from "@/components/HeaderMenuItems";
 import { CheckSquare, X, SlidersHorizontal, Tags, MoreVertical } from "lucide-react";
 import {
@@ -22,6 +23,15 @@ import { loadFilters, saveFilters } from "@/lib/filterStore";
 import { clearClaudeView, useClaudeView } from "@/lib/claudeView";
 import { copyWorks } from "@/lib/copyWorks";
 import { saveZip } from "@/lib/saveZip";
+import {
+  isSectionTag,
+  loadSection,
+  moveTo,
+  saveSection,
+  sectionOf,
+  SECTIONS,
+  type Section,
+} from "@/lib/sections";
 import { isTauri } from "@/lib/utils";
 
 import { ArtworkCard } from "@/components/ArtworkCard";
@@ -98,8 +108,10 @@ export default function GridPage() {
   const { data: artworks, isLoading, error } = useArtworks(claudeView ? ALL : filters);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const { data: tags = [] } = useTags();
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateArtworks();
   const deleteArtworks = useDeleteArtworks();
+  const [section, setSection] = useState<Section>(loadSection);
   const [applying, setApplying] = useState(false);
   const [zipping, setZipping] = useState(false);
   // Render the grid in pages: thousands of cards at once make scrolling slow.
@@ -110,10 +122,19 @@ export default function GridPage() {
   useEffect(() => saveFilters(filters), [filters]);
 
   const items = useMemo(() => {
-    if (!claudeView || !artworks) return artworks ?? [];
+    if (!artworks) return [];
+    if (!claudeView) {
+      return section === "all" ? artworks : artworks.filter((a) => sectionOf(a) === section);
+    }
     const byId = new Map(artworks.map((a) => [a.id, a]));
     return claudeView.ids.flatMap((id) => byId.get(id) ?? []);
-  }, [artworks, claudeView]);
+  }, [artworks, claudeView, section]);
+
+  const counts = useMemo(() => {
+    const result = { all: artworks?.length ?? 0, own: 0, reference: 0, unsorted: 0 };
+    artworks?.forEach((a) => (result[sectionOf(a)] += 1));
+    return result;
+  }, [artworks]);
 
   // A new view from Claude starts from its own selection.
   const [shownView, setShownView] = useState<string | null>(null);
@@ -132,6 +153,32 @@ export default function GridPage() {
     clearClaudeView();
     setSelected([]); // Nothing stays selected out of sight.
     setFilters(next);
+  };
+
+  const changeSection = (next: Section) => {
+    setSelected([]);
+    setVisibleCount(PAGE_SIZE);
+    setSection(next);
+    saveSection(next);
+  };
+
+  const moveSelection = async (target: "own" | "reference") => {
+    setApplying(true);
+    try {
+      await moveTo(
+        target,
+        items.filter((i) => selectedSet.has(i.id)),
+      );
+      const label = SECTIONS.find((s) => s.key === target)!.label;
+      toast.success(`${selected.length} moved to ${label}`);
+      setSelected([]);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not move them");
+    } finally {
+      setApplying(false);
+      invalidate(); // Also after an error: some may have moved.
+      void queryClient.invalidateQueries({ queryKey: ["tags"] });
+    }
   };
 
   const handleCopySelection = async () => {
@@ -350,6 +397,25 @@ export default function GridPage() {
               </Button>
             </div>
           )}
+          {!claudeView && (
+            <nav
+              aria-label="Section"
+              className="mb-6 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-secondary p-1"
+            >
+              {SECTIONS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  aria-pressed={section === key}
+                  onClick={() => changeSection(key)}
+                  className={`whitespace-nowrap rounded-md px-3 py-1 text-sm ${
+                    section === key ? "bg-background shadow-sm" : "text-muted-foreground"
+                  }`}
+                >
+                  {label} <span className="text-muted-foreground">{counts[key]}</span>
+                </button>
+              ))}
+            </nav>
+          )}
           {isLoading && (
             <div className="flex justify-center py-24 text-muted-foreground">
               <Loader2 className="size-5 animate-spin" />
@@ -362,7 +428,9 @@ export default function GridPage() {
           )}
           {!isLoading && !error && !items.length && (
             <p className="py-24 text-center text-sm text-muted-foreground">
-              Nothing here yet — drop some files to begin.
+              {counts.all
+                ? "Nothing in this section. Select works and move them here."
+                : "Nothing here yet — drop some files to begin."}
             </p>
           )}
 
@@ -411,7 +479,7 @@ export default function GridPage() {
             </PopoverTrigger>
             <PopoverContent className="w-52 p-1" align="center">
               <div className="max-h-64 overflow-y-auto">
-                {tags.map((t) => (
+                {tags.filter((t) => !isSectionTag(t)).map((t) => (
                   <button
                     key={t.id}
                     onClick={() => void applyTagToSelection(t.id)}
@@ -424,6 +492,26 @@ export default function GridPage() {
               </div>
             </PopoverContent>
           </Popover>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={applying}
+            title="Move to My work"
+            onClick={() => void moveSelection("own")}
+          >
+            <Palette className="size-3.5" />
+            <span className="hidden sm:inline">My work</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={applying}
+            title="Move to References"
+            onClick={() => void moveSelection("reference")}
+          >
+            <Bookmark className="size-3.5" />
+            <span className="hidden sm:inline">Reference</span>
+          </Button>
           {isTauri && (
             <Button size="sm" variant="outline" onClick={handleCopySelection}>
               <Copy className="size-3.5" />

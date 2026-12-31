@@ -114,6 +114,29 @@ def test_filter_and_tag(works):
         am.list_works(tag="nope")
 
 
+def test_sections(works, tmp_path):
+    sea, logo = works["mar azul.png"], works["logo.png"]
+    assert {w["section"] for w in am.list_works()["works"]} == {"unsorted"}
+    with pytest.raises(ToolError, match="not confirmed"):
+        am.export_works([sea], destination=str(tmp_path))
+    am.tag_works([sea], "mar")
+    assert am.set_section([sea], "own")["moved"] == 1
+    assert am.set_section([logo], "reference")["moved"] == 1
+    found = am.list_works()
+    assert [w["id"] for w in found["works"]] == [sea] and found["references_left_out"] == 1
+    assert "mar" in found["works"][0]["tags"] and "own work" not in found["works"][0]["tags"]
+    assert [w["id"] for w in am.list_works(section="own")["works"]] == [sea]
+    assert [w["id"] for w in am.list_works(section="reference")["works"]] == [logo]
+    assert am.list_works(section="all")["total"] == 2
+    with pytest.raises(ToolError, match="1 of 2 are not confirmed"):
+        am.export_works([sea, logo], destination=str(tmp_path))
+    with pytest.raises(ToolError, match="set_section"):
+        am.tag_works([logo], "Own Work")
+    assert not list(tmp_path.iterdir())
+    assert am.set_section([logo, sea], "own") == {"section": "own", "moved": 1, "already_there": 1}
+    assert am.list_works(section="reference")["total"] == 0
+
+
 def test_view(works):
     picture, details = am.view_work(works["mar azul.png"], max_side=300)
     assert Image.open(io.BytesIO(picture.data)).size == (300, 150)

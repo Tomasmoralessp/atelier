@@ -45,7 +45,13 @@ Technique = Literal["watercolor", "oil", "acrylic", "pencil_sketch", "ink", "col
 mcp = FastMCP("atelier", instructions=(
     "An art library. The type, subject and technique labels come from an automatic classifier "
     "and may be wrong: look at a work with view_work before describing it. The user can watch "
-    "Atelier while talking to you: show them results there."))
+    "Atelier while talking to you: show them results there. The library mixes the artist's own work "
+    "with other people's images kept as references. Each work has a section: own, reference or "
+    "unsorted (nobody has said yet, so it may be a reference). Portfolios, CVs and anything shown "
+    "as the artist's use only section own."))
+
+# The same two tags as frontend/src/lib/sections.ts.
+SECTION_TAGS = {"own": "own work", "reference": "reference"}
 
 
 def app_folder() -> Path:
@@ -112,12 +118,20 @@ def call(method: str, path: str, **kwargs) -> httpx.Response:
     return response
 
 
+def section_of(work: dict) -> str:
+    names = {t["name"].lower() for t in work.get("tags", [])}
+    # Marked as both: a reference, the safe side.
+    return next((s for s in ("reference", "own") if SECTION_TAGS[s] in names), "unsorted")
+
+
 def brief(work: dict) -> dict:
     return {
         "id": work["id"], "name": work.get("original_name"), "file": work["file_extension"],
+        "section": section_of(work),
         "type": work.get("image_type"), "subject": work.get("subject"),
         "technique": work.get("art_technique"), "date": (work.get("taken_at") or "")[:10] or None,
-        "folder": work.get("source_folder"), "tags": [t["name"] for t in work.get("tags", [])],
+        "folder": work.get("source_folder"), "tags": [t["name"] for t in work.get("tags", [])
+                 if t["name"].lower() not in SECTION_TAGS.values()],
         "colors": ["#{r:02x}{g:02x}{b:02x}".format(**c) for c in work.get("colors", [])[:5]],
     }
 
@@ -142,13 +156,16 @@ def library_info() -> dict:
 
 @mcp.tool(annotations=READ)
 def list_works(name: str = "", image_type: ImageType | None = None, subject: Subject | None = None,
-               technique: Technique | None = None, tag: str = "", folder: str = "",
+               technique: Technique | None = None,
+               section: Literal["own", "unsorted", "reference", "all"] | None = None,
+               tag: str = "", folder: str = "",
                date_from: str = "", date_to: str = "", color: str = "",
                color_tolerance: int = 25, show_in_atelier: bool = False, title: str = "",
                file_type: Literal["image", "video"] | None = "image",
                sort: Literal["newest", "oldest", "added"] = "newest",
                limit: int = 40, offset: int = 0) -> dict:
-    """Filter the library; all filters combine. name: part of the file name.
+    """Filter the library; all filters combine. References are left out unless
+    section is reference or all. For a portfolio use section own. name: part of the file name.
     folder includes subfolders. Dates: YYYY-MM-DD. color: hex such as #1e50c8;
     color_tolerance: 10 strict to 50 loose. show_in_atelier: also put ALL the
     matches on the user's screen in Atelier under this title. Use it when they
@@ -168,8 +185,14 @@ def list_works(name: str = "", image_type: ImageType | None = None, subject: Sub
         params["colors"] = ",".join(str(b) for b in bytes.fromhex(color.lstrip("#")))
         params["color_threshold"] = max(1, min(color_tolerance, 100))
     works = call("GET", "/artworks/", params=params).json()
+    hidden = 0
+    if section is None:
+        everything, works = works, [w for w in works if section_of(w) != "reference"]
+        hidden = len(everything) - len(works)
+    elif section != "all":
+        works = [w for w in works if section_of(w) == section]
     limit, offset = max(1, min(limit, 200)), max(0, offset)
-    result = {"total": len(works), "offset": offset,
+    result = {"total": len(works), "references_left_out": hidden, "offset": offset,
               "works": [brief(w) for w in works[offset:offset + limit]]}
     if show_in_atelier:
         result["atelier"] = show([w["id"] for w in works], title or name or tag or color)
@@ -251,11 +274,14 @@ def to_jpeg(data: bytes, max_side: int) -> bytes:
 
 @mcp.tool(annotations=WRITE)
 def export_works(work_ids: list[str], name: str = "atelier-export",
-                 as_zip: bool = False, for_slides: bool = False, destination: str = "") -> dict:
+                 as_zip: bool = False, for_slides: bool = False, destination: str = "",
+                 only_own: bool = True) -> dict:
     """Download works to this computer, as a new folder or a zip, numbered in the
     order given, with a works.json that lists their details. for_slides turns
     images into JPEGs of at most 2400 px, ready for a presentation. destination:
-    an existing folder (default ~/Downloads). Never overwrites."""
+    an existing folder (default ~/Downloads). Never overwrites. only_own: refuses
+    works that are not in section own. Turn it off only if the user asked for
+    references or unsorted works, never for a portfolio."""
     ids = list(dict.fromkeys(work_ids))
     if not 1 <= len(ids) <= 300:
         raise ToolError("Give between 1 and 300 works")
@@ -263,6 +289,10 @@ def export_works(work_ids: list[str], name: str = "atelier-export",
     if not parent.is_dir():
         raise ToolError(f"Folder not found: {parent}")
     works = [get_work(i) for i in ids]  # Check them all before writing anything.
+    if only_own and (others := [w["id"] for w in works if section_of(w) != "own"]):
+        raise ToolError(f"{len(others)} of {len(works)} are not confirmed as the artist's own work "
+                        f"(references or unsorted): {', '.join(others[:20])}. Leave them out, or show "
+                        "them in Atelier so the user can sort them.")
 
     stem = UNSAFE.sub("_", name).strip(" .")[:80] or "atelier-export"
     suffix = ".zip" if as_zip else ""
@@ -310,6 +340,8 @@ def tag_works(work_ids: list[str], tag: str) -> dict:
     name = tag.strip()
     if not name:
         raise ToolError("The tag is empty")
+    if name.lower() in SECTION_TAGS.values():
+        raise ToolError("Use set_section for own work and references")
     works = [get_work(i) for i in dict.fromkeys(work_ids)]
     tag_id = all_tags().get(name.lower())
     if tag_id is None:
@@ -322,6 +354,22 @@ def tag_works(work_ids: list[str], tag: str) -> dict:
             changed += 1
     tell_app()
     return {"tag": name, "changed": changed, "already_tagged": len(works) - changed}
+
+
+@mcp.tool(annotations=WRITE)
+def set_section(work_ids: list[str], section: Literal["own", "reference"]) -> dict:
+    """Move works to the artist's own work or to references (other people's
+    images). Only when the user said which ones they are or confirmed your
+    proposal: whose work it is cannot be known by looking. To propose, use
+    show_works; the user can also move them in Atelier."""
+    works = [get_work(i) for i in check_known(work_ids)]
+    tag_id = call("POST", "/tags/", json={"name": SECTION_TAGS[section]}).json()["id"]
+    moving = [w for w in works if section_of(w) != section]
+    for work in moving:
+        keep = [t["id"] for t in work["tags"] if t["name"].lower() not in SECTION_TAGS.values()]
+        call("PATCH", f"/artworks/{work['id']}", params={"tag_ids": [*keep, tag_id]})
+    tell_app()
+    return {"section": section, "moved": len(moving), "already_there": len(works) - len(moving)}
 
 
 @mcp.tool(annotations=WRITE)

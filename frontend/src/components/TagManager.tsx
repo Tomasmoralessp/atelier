@@ -3,10 +3,12 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isSectionTag } from "@/lib/sections";
 import { useCreateTag, useDeleteTag, useTags } from "@/lib/queries";
 
 export function TagManager() {
-  const { data: tags = [] } = useTags();
+  const { data = [] } = useTags();
+  const tags = data.filter((t) => !isSectionTag(t)); // Deleting those would unsort everything.
   const createTag = useCreateTag();
   const deleteTag = useDeleteTag();
   const [name, setName] = useState("");
