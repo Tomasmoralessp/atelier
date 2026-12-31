@@ -76,7 +76,7 @@ export function useDeleteArtworks() {
   const invalidate = useInvalidateArtworks();
   return useMutation({
     mutationFn: (ids: string[]) => api.deleteArtworks(ids),
-    onSuccess: invalidate,
+    onSettled: invalidate, // Also after an error: some may be gone already.
   });
 }
 

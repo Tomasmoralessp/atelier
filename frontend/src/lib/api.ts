@@ -157,6 +157,8 @@ export function labelize(value: string | null | undefined) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+const DELETE_BATCH = 25;
+
 async function request<T>(path: string, init?: RequestInit, base = API_BASE): Promise<T> {
   const res = await fetch(`${base}${path}`, init);
   if (!res.ok) {
@@ -217,12 +219,16 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   deleteTag: (id: number) => request<void>(`/tags/${id}`, { method: "DELETE" }),
-  deleteArtworks: (ids: string[]) =>
-    request<boolean>(`/artworks/`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ artwork_ids: ids }),
-    }),
+  // In small groups: hundreds in one request can outlast the app's wait ("Load failed").
+  deleteArtworks: async (ids: string[]) => {
+    for (let i = 0; i < ids.length; i += DELETE_BATCH) {
+      await request<boolean>(`/artworks/`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ artwork_ids: ids.slice(i, i + DELETE_BATCH) }),
+      });
+    }
+  },
   exportZip: async (ids: string[]): Promise<Blob> => {
     const res = await fetch(`${API_BASE}/artworks/export`, {
       method: "POST",
