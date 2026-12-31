@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import type { Artwork } from "@/lib/api";
 import type { Edit } from "@/lib/editWork";
 import { loadOrder, saveOrder } from "@/lib/browseOrder";
+import { currentConfig, saveConfig } from "@/lib/config";
+import { editorName, pickEditor } from "@/lib/editorApp";
 import { useReplaceArtwork } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 
@@ -44,6 +46,18 @@ export function EditPhoto({ artwork }: { artwork: Artwork }) {
     }
   };
 
+  /** Another app, also for the next photos. */
+  const openElsewhere = async () => {
+    const app = await pickEditor();
+    if (!app || !edit) return;
+    try {
+      await saveConfig({ ...currentConfig, editorApp: app });
+      await (await import("@/lib/editWork")).openInEditor(edit.path);
+    } catch (e) {
+      toast.error(message(e, "Could not open the photo"));
+    }
+  };
+
   const discard = async () => {
     if (edit) await (await import("@/lib/editWork")).discardEdit(edit).catch(() => {});
     setEdit(null);
@@ -67,7 +81,7 @@ export function EditPhoto({ artwork }: { artwork: Artwork }) {
     return (
       <Button variant="outline" size="sm" className="w-full" disabled={opening} onClick={open}>
         {opening ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />} Edit
-        photo
+        in {editorName(currentConfig.editorApp)}
       </Button>
     );
 
@@ -76,8 +90,17 @@ export function EditPhoto({ artwork }: { artwork: Artwork }) {
       <p className="text-sm text-muted-foreground">
         {saved
           ? "Edited photo ready. It takes the place of this one, with its tags and labels."
-          : "Open in the image editor. Edit the photo and save it there (Cmd+S), then come back."}
+          : `Open in ${editorName(currentConfig.editorApp)}. Edit the photo and save it over the same file, then come back.`}
       </p>
+      {!saved && (
+        <button
+          type="button"
+          className="text-sm underline underline-offset-4"
+          onClick={openElsewhere}
+        >
+          Open with another app…
+        </button>
+      )}
       <div className="flex gap-2">
         <Button
           size="sm"

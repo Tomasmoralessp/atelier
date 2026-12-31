@@ -3,6 +3,7 @@ import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { currentConfig, saveConfig, type AppConfig, type AppMode } from "@/lib/config";
+import { editorName, pickEditor } from "@/lib/editorApp";
 import { resolveDataDir } from "@/lib/startup";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,11 @@ export function SettingsDialog() {
       setDraft({ ...draft, dataDir: folder });
       setDataDir(folder);
     }
+  };
+
+  const chooseEditor = async () => {
+    const editorApp = await pickEditor();
+    if (editorApp) setDraft((d) => ({ ...d, editorApp }));
   };
 
   const handleSave = async () => {
@@ -170,6 +176,22 @@ export function SettingsDialog() {
             checked={draft.mcpEnabled}
             onCheckedChange={(mcpEnabled) => setDraft({ ...draft, mcpEnabled })}
           />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Photo editor</Label>
+          <div className="flex items-center gap-2">
+            <p className="flex-1 truncate text-sm">{editorName(draft.editorApp)}</p>
+            {draft.editorApp && (
+              <Button variant="ghost" onClick={() => setDraft({ ...draft, editorApp: null })}>
+                Use default
+              </Button>
+            )}
+            <Button variant="outline" onClick={chooseEditor}>
+              Change…
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">The app that opens when you edit a photo.</p>
         </div>
 
         <Button onClick={handleSave}>{needsRestart ? "Save and restart" : "Save"}</Button>

@@ -3,6 +3,7 @@ import { join, tempDir } from "@tauri-apps/api/path";
 import { exists, mkdir, readFile, remove, stat, writeFile } from "@tauri-apps/plugin-fs";
 
 import { api, assetUrl, type Artwork } from "@/lib/api";
+import { currentConfig } from "@/lib/config";
 import { download } from "@/lib/download";
 
 /** A copy of a photo, open in the computer's image editor. */
@@ -17,6 +18,9 @@ async function stamp(path: string) {
   return { size: info.size, saved: info.mtime?.getTime() ?? 0 };
 }
 
+export const openInEditor = (path: string) =>
+  invoke("open_in_editor", { path, app: currentConfig.editorApp });
+
 export async function startEdit(work: Artwork): Promise<Edit> {
   const folder = await join(await tempDir(), "atelier-edit");
   if (!(await exists(folder))) await mkdir(folder, { recursive: true });
@@ -24,7 +28,7 @@ export async function startEdit(work: Artwork): Promise<Edit> {
   const path = await join(folder, `${work.id}.${work.file_extension}`);
   await writeFile(path, bytes);
   const edit = { path, ...(await stamp(path)) };
-  await invoke("open_in_editor", { path });
+  await openInEditor(path);
   return edit;
 }
 

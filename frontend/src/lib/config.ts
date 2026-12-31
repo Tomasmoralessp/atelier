@@ -16,6 +16,8 @@ export interface AppConfig {
   backupDir: string | null;
   /** Let Claude use this library through the MCP server. */
   mcpEnabled: boolean;
+  /** App that "Edit photo" opens; null means the default (Preview on a Mac). */
+  editorApp: string | null;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -24,6 +26,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   apiBase: "",
   backupDir: null,
   mcpEnabled: true,
+  editorApp: null,
 };
 
 /** The config the app is currently running with (set once at startup). */
