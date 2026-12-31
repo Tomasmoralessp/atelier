@@ -12,6 +12,7 @@ import {
 import { toast } from "sonner";
 
 import { api, type ArtworkFilters } from "@/lib/api";
+import { currentConfig, saveConfig } from "@/lib/config";
 import {
   useArtworks,
   useDeleteArtworks,
@@ -68,6 +69,11 @@ import {
 const PAGE_SIZE = 120;
 const ALL: ArtworkFilters = {};
 
+async function backToServer() {
+  await saveConfig({ ...currentConfig, mode: "remote" });
+  window.location.reload();
+}
+
 function LoadMore({ onVisible }: { onVisible: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -112,6 +118,11 @@ export default function GridPage() {
   const deleteArtworks = useDeleteArtworks();
   const [section, setSection] = useState<Section>(loadSection);
   const [applying, setApplying] = useState(false);
+  const localInsteadOfServer =
+    isTauri &&
+    currentConfig.mode === "local" &&
+    !!currentConfig.apiBase &&
+    !Object.values(filters).some((v) => v !== undefined);
   const [zipping, setZipping] = useState(false);
   // Render the grid in pages: thousands of cards at once make scrolling slow.
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -296,20 +307,20 @@ export default function GridPage() {
               </Button>
             </div>
           ) : (
-            <nav aria-label="Section" className="flex min-w-0 gap-5 overflow-x-auto">
+            <nav aria-label="Section" className="flex min-w-0 gap-7 overflow-x-auto sm:gap-10">
               {SECTIONS.map(({ key, label }) => (
                 <button
                   key={key}
                   aria-pressed={section === key}
                   onClick={() => changeSection(key)}
-                  className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap rounded-sm py-1 text-lg font-semibold tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-xl ${
+                  className={`flex shrink-0 items-baseline gap-2.5 whitespace-nowrap rounded-sm py-1 text-lg font-semibold tracking-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-xl ${
                     section === key
                       ? "text-foreground"
                       : "text-muted-foreground/80 hover:text-foreground"
                   }`}
                 >
                   {label}{" "}
-                  <span className="text-sm font-normal tabular-nums tracking-normal text-muted-foreground">
+                  <span className="text-base font-medium tabular-nums tracking-normal text-muted-foreground sm:text-lg">
                     {counts[key].toLocaleString()}
                   </span>
                 </button>
@@ -417,7 +428,17 @@ export default function GridPage() {
               Could not reach the archive API. Is the backend running?
             </p>
           )}
-          {!isLoading && !error && !items.length && (
+          {!isLoading && !error && !counts.all && localInsteadOfServer && (
+            <div className="mx-auto max-w-md space-y-4 py-24 text-center">
+              <h2 className="text-lg">This Mac&apos;s library is empty</h2>
+              <p className="text-sm text-muted-foreground">
+                Your works are on the server. Atelier is showing this computer because it was
+                switched to it.
+              </p>
+              <Button onClick={() => void backToServer()}>Go back to the server</Button>
+            </div>
+          )}
+          {!isLoading && !error && !items.length && !(localInsteadOfServer && !counts.all) && (
             <p className="py-24 text-center text-sm text-muted-foreground">
               {counts.all
                 ? "Nothing in this section. Select works and move them here."

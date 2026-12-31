@@ -35,13 +35,22 @@ function StartupScreen({ status, onRetry }: { status: Status; onRetry: () => voi
       ) : (
         status.state === "error" && (
           <>
-            <p className="text-lg">Atelier could not start</p>
+            <p className="text-lg">
+              {currentConfig.mode === "remote"
+                ? "The server does not answer"
+                : "Atelier could not start"}
+            </p>
             <p className="max-w-md text-sm text-muted-foreground">{status.message}</p>
+            {currentConfig.mode === "remote" && (
+              <p className="max-w-md text-sm text-muted-foreground">
+                Your works are safe on the server. The library on this computer is a different one.
+              </p>
+            )}
             <div className="flex gap-2">
               <Button onClick={onRetry}>Retry</Button>
               {currentConfig.mode === "remote" && (
                 <Button variant="outline" onClick={switchToLocal}>
-                  Use this computer instead
+                  Open the library on this computer
                 </Button>
               )}
             </div>
@@ -59,7 +68,9 @@ export default function App() {
     loadConfig()
       .then(connectBackend)
       .then(() => setStatus({ state: "ready" }))
-      .catch((e) => setStatus({ state: "error", message: e instanceof Error ? e.message : String(e) }));
+      .catch((e) =>
+        setStatus({ state: "error", message: e instanceof Error ? e.message : String(e) }),
+      );
   }, []);
 
   const retry = () => {
