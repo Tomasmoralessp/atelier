@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Collapsible } from "radix-ui";
-import { ChevronDown, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import {
   IMAGE_TYPES,
   SUBJECTS,
@@ -13,7 +13,7 @@ import {
   type Subject,
   type Technique,
 } from "@/lib/api";
-import { useExtensions, useFolders, useTags, useYears } from "@/lib/queries";
+import { useExtensions, useTags, useYears } from "@/lib/queries";
 import { isSectionTag } from "@/lib/sections";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ColorPalette } from "@/components/ColorPalette";
 import { TagMultiSelect } from "@/components/TagMultiSelect";
 
 const ANY = "__any__";
@@ -35,20 +36,8 @@ const ANY = "__any__";
 const MAX_TAG_CHIPS = 14; // more than this go in a searchable list
 const RECENT_YEARS = 6; // older years are grouped under "Earlier"
 
-/** Folder labels without the part every folder shares (e.g. "ari/"). */
-function shortFolderNames(folders: string[]): Map<string, string> {
-  const prefix = `${folders[0]?.split("/")[0] ?? ""}/`;
-  const shared = folders.length > 1 && folders.every((f) => f.startsWith(prefix));
-  return new Map(folders.map((f) => [f, shared ? f.slice(prefix.length) : f]));
-}
-
 // Filters that do not narrow the results, so they don't count as "active".
 const NEUTRAL_KEYS = new Set(["sort", "color_threshold"]);
-
-function hexToRgbString(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
-}
 
 const OPEN_KEY = "atelier-open-filters";
 function loadOpen(): Record<string, boolean> {
@@ -205,9 +194,7 @@ export function FilterPanel({
   onChange: (f: ArtworkFilters) => void;
 }) {
   const { data: extensions = [] } = useExtensions();
-  const { data: folders = [] } = useFolders();
   const { data: years = [] } = useYears();
-  const [picker, setPicker] = useState("#c86a4a");
 
   const set = (patch: { [K in keyof ArtworkFilters]?: ArtworkFilters[K] | undefined }) => {
     const next = { ...filters, ...patch } as Record<string, unknown>;
@@ -236,7 +223,6 @@ export function FilterPanel({
     ...(earlierChosen ? ["Earlier"] : []),
   ].join(", ");
   const earlierCount = earlier.reduce((n, y) => n + y.count, 0);
-  const folderNames = shortFolderNames(folders.map((f) => f.folder));
   const showsImages = filters.file_type !== "video";
 
   const typeValue = [
@@ -345,27 +331,6 @@ export function FilterPanel({
         </Section>
       )}
 
-      {folders.length > 0 && (
-        <Section title="Folder" value={folderNames.get(filters.source_folder ?? "")}>
-          <div className="flex flex-wrap gap-1.5">
-            {folders.map(({ folder, count }) => (
-              <Chip
-                key={folder}
-                active={filters.source_folder === folder}
-                onClick={() =>
-                  set({ source_folder: filters.source_folder === folder ? undefined : folder })
-                }
-              >
-                <span className="max-w-40 truncate" title={folder}>
-                  {folderNames.get(folder)}
-                </span>
-                <span className="tabular-nums text-muted-foreground">{count}</span>
-              </Chip>
-            ))}
-          </div>
-        </Section>
-      )}
-
       <Section title="Type" value={typeValue}>
         <Segmented
           value={filters.file_type ?? "all"}
@@ -402,51 +367,26 @@ export function FilterPanel({
         title="Colors"
         value={filters.colors?.length ? `${filters.colors.length} chosen` : undefined}
       >
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={picker}
-            onChange={(e) => setPicker(e.target.value)}
-            className="size-8 cursor-pointer rounded-md border border-border bg-transparent"
-            aria-label="Pick color"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => set({ colors: [...(filters.colors ?? []), hexToRgbString(picker)] })}
-          >
-            <Plus className="size-3.5" /> Add color
-          </Button>
-        </div>
+        <ColorPalette
+          chosen={filters.colors ?? []}
+          onChange={(colors) => set({ colors: colors.length ? colors : undefined })}
+        />
         {!!filters.colors?.length && (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              {filters.colors.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => set({ colors: filters.colors?.filter((x) => x !== c) })}
-                  aria-label="Remove color"
-                  className="inline-flex items-center gap-1 rounded-full border border-border py-0.5 pl-0.5 pr-2 text-xs"
-                >
-                  <span className="size-5 rounded-full" style={{ backgroundColor: `rgb(${c})` }} />
-                  <X className="size-3 opacity-50" />
-                </button>
-              ))}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>
+                {filters.colors.length > 1 ? "How close (works with all of them)" : "How close"}
+              </span>
+              <span className="tabular-nums">{filters.color_threshold ?? 50}</span>
             </div>
-            <div className="space-y-1.5 pt-1">
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>How close</span>
-                <span className="tabular-nums">{filters.color_threshold ?? 50}</span>
-              </div>
-              <Slider
-                min={0}
-                max={200}
-                step={5}
-                value={[filters.color_threshold ?? 50]}
-                onValueChange={([v]) => set({ color_threshold: v })}
-              />
-            </div>
-          </>
+            <Slider
+              min={0}
+              max={200}
+              step={5}
+              value={[filters.color_threshold ?? 50]}
+              onValueChange={([v]) => set({ color_threshold: v })}
+            />
+          </div>
         )}
       </Section>
 

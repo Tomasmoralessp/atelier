@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy.orm import declarative_base, relationship, Mapped, mapped_column
-from sqlalchemy import String, Boolean, DateTime, Enum, Integer, Float, ForeignKey, func
+from sqlalchemy.orm import column_property, declarative_base, relationship, Mapped, mapped_column
+from sqlalchemy import String, Boolean, DateTime, Enum, Integer, Float, ForeignKey, func, select
 from pipeline.categories import ImageType, Subject, ArtTechnique
 
 Base = declarative_base()
@@ -31,12 +31,34 @@ class Artwork(Base):
     original_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     # Folder it was imported from, relative to the import root (e.g. "ari/Downloads").
     source_folder: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # Versions of the same work share this: the id of the one on the cover.
+    group_id: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    # Fingerprint of how it looks (pipeline/similar.py); "" when it has none.
+    look: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     colors: Mapped[list["ArtworkColor"]] = relationship(
         "ArtworkColor", back_populates="artwork", cascade="all, delete-orphan"
     )
     tags: Mapped[list["ArtworkTag"]] = relationship(
         "ArtworkTag", back_populates="artwork", cascade="all, delete-orphan"
     )
+
+
+_version = Artwork.__table__.alias("version")
+# How many versions its group has; 0 when it is in no group.
+Artwork.group_size = column_property(
+    select(func.count())
+    .select_from(_version)
+    .where(_version.c.group_id == Artwork.__table__.c.group_id)
+    .scalar_subquery()
+)
+
+
+class NotSimilar(Base):
+    """Two works somebody said are not versions of each other (first < second)."""
+
+    __tablename__ = "not_similar"
+    first: Mapped[str] = mapped_column(String, primary_key=True)
+    second: Mapped[str] = mapped_column(String, primary_key=True)
 
 
 class ArtworkColor(Base):

@@ -213,3 +213,24 @@ def test_clear_error_when_atelier_is_off(monkeypatch):
     monkeypatch.setenv("ATELIER_URL", "http://127.0.0.1:9")
     with pytest.raises(ToolError, match="does not answer"):
         am.library_info()
+
+
+def test_versions_show_as_one_work(server, tmp_path, config_dir):
+    paths = []
+    for name, color in (("poster.jpg", "red"), ("poster.bmp", "green"), ("poster-old.png", "blue")):
+        Image.new("RGB", (40, 30), color).save(tmp_path / name)
+        paths.append(str(tmp_path / name))
+    am.add_works(paths)
+    ids = {w["name"]: w["id"] for w in am.list_works(name="poster")["works"]}
+    assert len(ids) == 3
+    cover = ids["poster.jpg"]
+    with pytest.raises(ToolError):
+        am.group_works([ids["poster.bmp"], ids["poster-old.png"]], cover)
+    assert am.group_works(list(ids.values()), cover) == {"cover": cover, "versions": 3}
+    found = am.list_works(name="poster", compact=True)
+    assert found["total"] == 1
+    assert found["works"][0]["id"] == cover and found["works"][0]["versions"] == 3
+    # The filter leaves the cover out: another version stands for the group.
+    assert am.list_works(name="poster-old")["works"][0]["id"] == ids["poster-old.png"]
+    versions = am.list_versions(ids["poster.bmp"])
+    assert versions[0]["id"] == cover and {v["file"] for v in versions} == {"jpg", "bmp", "png"}

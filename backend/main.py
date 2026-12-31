@@ -10,6 +10,7 @@ import database.engine  # noqa: F401  creates the data folder and tables
 
 from api.artworks import router as artwork_router
 from api.files import router as files_router
+from api.groups import router as groups_router
 from api.library import router as library_router
 from api.queue import router as queue_router
 from api.tags import router as tags_router
@@ -62,6 +63,7 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(artwork_router)
+app.include_router(groups_router)
 app.include_router(tags_router)
 app.include_router(files_router)
 app.include_router(library_router)

@@ -21,6 +21,8 @@ ADDED_COLUMNS = {
         "added_at": "DATETIME",
         "original_name": "VARCHAR",
         "source_folder": "VARCHAR",
+        "group_id": "VARCHAR",
+        "look": "VARCHAR",
     },
 }
 
@@ -30,6 +32,7 @@ ADDED_INDEXES = {
     "ix_artwork_colors_artwork_id": "artwork_colors (artwork_id)",
     "ix_artwork_tags_tag_id": "artwork_tags (tag_id)",
     "ix_artworks_taken_at": "artworks (taken_at)",
+    "ix_artworks_group_id": "artworks (group_id)",
 }
 
 

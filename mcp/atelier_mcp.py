@@ -51,7 +51,9 @@ mcp = FastMCP("atelier", instructions=(
     "Atelier while talking to you: show them results there. The library mixes the artist's own work "
     "with other people's images kept as references. Each work has a section: own, reference or "
     "unsorted (nobody has said yet, so it may be a reference). Portfolios, CVs and anything shown "
-    "as the artist's use only section own."))
+    "as the artist's use only section own. Versions of one work (other formats, edits, variants) "
+    "can be grouped: lists show only the cover, with how many versions there are. Use the cover "
+    "unless the user wants another version, e.g. the TIFF to print; list_versions shows them."))
 
 # The same two tags as frontend/src/lib/sections.ts.
 SECTION_TAGS = {"own": "own work", "reference": "reference"}
@@ -130,7 +132,8 @@ def section_of(work: dict) -> str:
 
 
 def brief(work: dict) -> dict:
-    return {
+    versions = {"versions": work["group_size"]} if work.get("group_size", 0) > 1 else {}
+    return versions | {
         "id": work["id"], "name": work.get("original_name"), "file": work["file_extension"],
         "section": section_of(work),
         "type": work.get("image_type"), "subject": work.get("subject"),
@@ -139,6 +142,16 @@ def brief(work: dict) -> dict:
                  if t["name"].lower() not in SECTION_TAGS.values()],
         "colors": ["#{r:02x}{g:02x}{b:02x}".format(**c) for c in work.get("colors", [])[:5]],
     }
+
+
+def covers(works: list[dict]) -> list[dict]:
+    """One work per group: the cover or, if the filters left it out, the first version."""
+    shown: dict[str, dict] = {}
+    for work in works:
+        key = work.get("group_id") or work["id"]
+        if key not in shown or work["id"] == key:
+            shown[key] = work
+    return list(shown.values())
 
 
 def all_tags() -> dict[str, int]:
@@ -194,13 +207,14 @@ def list_works(name: str = "", image_type: ImageType | None = None, subject: Sub
     hidden = 0
     if section is None:
         everything, works = works, [w for w in works if section_of(w) != "reference"]
-        hidden = len(everything) - len(works)
+        hidden = len(covers(everything)) - len(covers(works))
     elif section != "all":
         works = [w for w in works if section_of(w) == section]
+    works = covers(works)
     limit, offset = max(1, min(limit, 200)), max(0, offset)
     result = {"total": len(works), "references_left_out": hidden, "offset": offset,
               "works": [{k: v for k, v in brief(w).items()
-                         if not compact or k in ("id", "name", "type", "folder")}
+                         if not compact or k in ("id", "name", "type", "folder", "versions")}
                         for w in works[offset:offset + limit]]}
     if show_in_atelier:
         result["atelier"] = show([w["id"] for w in works], title or name or tag or color)
@@ -215,6 +229,27 @@ def check_known(work_ids: list[str]) -> list[str]:
     if missing := [i for i in ids if i not in known]:
         raise ToolError(f"Not in the library: {', '.join(missing[:10])}")
     return ids
+
+
+@mcp.tool(annotations=READ)
+def list_versions(work_id: str) -> list[dict]:
+    """All the versions of a work (other formats, edits, variants), the cover first."""
+    if not work_id.isalnum():
+        raise ToolError(f"Invalid id: {work_id!r}")
+    return [brief(w) for w in call("GET", f"/groups/{work_id}").json()]
+
+
+@mcp.tool(annotations=WRITE)
+def group_works(work_ids: list[str], cover_id: str) -> dict:
+    """Keep versions of the same work together behind one cover, or change the
+    cover of a group. Only when the user asked for it or confirmed your proposal
+    (show_works). Nothing is deleted; the user can separate them in Atelier."""
+    ids = check_known(work_ids)
+    if len(ids) < 2 or cover_id not in ids:
+        raise ToolError("Give at least two works, one of them the cover")
+    made = call("POST", "/groups", json={"artwork_ids": ids, "cover_id": cover_id}).json()
+    tell_app()
+    return {"cover": cover_id, "versions": len(made)}
 
 
 @mcp.tool(annotations=WRITE)

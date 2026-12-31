@@ -89,7 +89,7 @@ export function EditPhoto({ artwork }: { artwork: Artwork }) {
     <div className="space-y-3 rounded-md border border-border p-3" role="status">
       <p className="text-sm text-muted-foreground">
         {saved
-          ? "Edited photo ready. It takes the place of this one, with its tags and labels."
+          ? "Edited photo ready. It takes the place of this one, and the original stays behind it as another version."
           : `Open in ${editorName(currentConfig.editorApp)}. Edit the photo and save it over the same file, then come back.`}
       </p>
       {!saved && (

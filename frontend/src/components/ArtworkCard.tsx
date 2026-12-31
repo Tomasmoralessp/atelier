@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
-import { Check, Info, RotateCw } from "lucide-react";
-import { assetUrl, formatDate, labelize, type Artwork } from "@/lib/api";
+import { Check, Info, Layers, Play, RotateCw } from "lucide-react";
+import { assetUrl, formatDate, labelize, needsCopy, type Artwork } from "@/lib/api";
 import { sectionOf } from "@/lib/sections";
 import { learnRatio, ratioOf } from "@/lib/ratios";
 import { PaletteStrip } from "@/components/ColorSwatches";
@@ -26,9 +26,13 @@ export function ArtworkCard({
 }) {
   const [flipped, setFlipped] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [ratio, setRatio] = useState(() => ratioOf(artwork.id));
   const src = assetUrl(artwork.file_url);
-  const imageSrc = artwork.thumb_url && !thumbFailed ? assetUrl(artwork.thumb_url) : src;
+  const isVideo = artwork.file_type === "video";
+  const hasThumb = !!artwork.thumb_url && !thumbFailed;
+  const imageSrc = hasThumb ? assetUrl(artwork.thumb_url!) : src;
+  const versions = artwork.group_size ?? 0;
   const name = artwork.original_name ?? labelize(artwork.image_type);
 
   const handleClick = (e: MouseEvent) => {
@@ -60,7 +64,7 @@ export function ArtworkCard({
               onClick={handleClick}
               className="block size-full cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring"
             >
-              {artwork.file_type === "video" ? (
+              {isVideo && !hasThumb ? (
                 <video
                   src={src}
                   preload="metadata"
@@ -96,12 +100,39 @@ export function ArtworkCard({
                     )
                   }
                   onError={() => setThumbFailed(true)}
+                  onMouseOver={() => setPlaying(isVideo && !needsCopy(artwork))}
                   className="size-full object-cover"
+                />
+              )}
+              {playing && hasThumb && (
+                <video
+                  src={src}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  onMouseOut={() => setPlaying(false)}
+                  className="absolute inset-0 size-full object-cover"
                 />
               )}
             </button>
 
             <div className="pointer-events-none absolute bottom-2 left-2 flex gap-1">
+              {versions > 1 && (
+                <span
+                  title={`${versions} versions`}
+                  className="flex items-center gap-1 rounded bg-card/90 px-1.5 py-0.5 text-xs tabular-nums text-foreground"
+                >
+                  <Layers className="size-3.5" aria-hidden /> {versions}
+                  <span className="sr-only"> versions</span>
+                </span>
+              )}
+              {isVideo && (
+                <span className="flex items-center rounded bg-card/90 px-1.5 py-0.5 text-foreground">
+                  <Play className="size-3.5 fill-current" aria-hidden />
+                  <span className="sr-only">Video</span>
+                </span>
+              )}
               {showSection && sectionOf(artwork) === "reference" && (
                 <span className="rounded bg-card/90 px-1.5 py-0.5 text-xs text-foreground">
                   Reference

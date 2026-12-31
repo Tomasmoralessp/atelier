@@ -17,7 +17,8 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=hiddenimports,
-    excludes=["matplotlib", "tkinter", "IPython", "pytest"],
+    # imageio_ffmpeg: a 50 MB GPL program; the app uses ffmpeg if the computer has it.
+    excludes=["imageio_ffmpeg", "matplotlib", "tkinter", "IPython", "pytest"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="atelier-backend", console=True)

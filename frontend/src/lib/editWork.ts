@@ -58,7 +58,7 @@ export function toLab(rgb: [number, number, number]): [number, number, number] {
 
 /**
  * Put the edited copy in the original's place, with the same labels, tags,
- * date and folder. The original goes only once the new one is in the library.
+ * date and folder. The original stays behind it, as another version.
  */
 export async function replaceWithEdit(work: Artwork, edit: Edit): Promise<string> {
   const bytes = (await readFile(edit.path)) as Uint8Array<ArrayBuffer>;
@@ -85,7 +85,7 @@ export async function replaceWithEdit(work: Artwork, edit: Edit): Promise<string
     reviewed: work.reviewed,
   });
   if (copy.id !== id) throw new Error("The edited photo was not saved");
-  await api.deleteArtworks([work.id]);
+  await api.group([id, work.id], id);
   await discardEdit(edit).catch(() => {});
   return id;
 }

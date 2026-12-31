@@ -31,6 +31,8 @@ VIDEOS_DIR = DATA_DIR / "videos"
 TEMP_DIR = DATA_DIR / "temp"
 MODELS_DIR = DATA_DIR / "models"
 THUMBS_DIR = DATA_DIR / "thumbs"
+# MP4 copies of the videos a browser cannot play (AVI, MKV).
+PLAYABLE_DIR = DATA_DIR / "playable"
 # Server only: files dropped here (e.g. over SMB) join the queue.
 INBOX_DIR = DATA_DIR / "inbox"
 
@@ -44,7 +46,8 @@ LOCAL_IMPORT_ENABLED = MODE == "local"
 
 
 def ensure_data_dirs() -> None:
-    directories = [DATA_DIR, IMAGES_DIR, VIDEOS_DIR, TEMP_DIR, MODELS_DIR, THUMBS_DIR]
+    directories = [DATA_DIR, IMAGES_DIR, VIDEOS_DIR, TEMP_DIR, MODELS_DIR, THUMBS_DIR,
+                   PLAYABLE_DIR]
     if MODE == "remote":
         directories.append(INBOX_DIR)
     for directory in directories:

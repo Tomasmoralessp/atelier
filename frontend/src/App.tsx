@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeProvider } from "@/lib/theme";
 import GridPage from "@/pages/GridPage";
 import DetailPage from "@/pages/DetailPage";
+import SimilarPage from "@/pages/SimilarPage";
 import { loadConfig, saveConfig, currentConfig } from "@/lib/config";
 import { connectBackend } from "@/lib/startup";
 import { ClaudeListener } from "@/lib/claudeView";
@@ -94,6 +95,7 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<GridPage />} />
                 <Route path="/artwork/:id" element={<DetailPage />} />
+                <Route path="/similar" element={<SimilarPage />} />
               </Routes>
             </HashRouter>
             <Toaster position="bottom-right" />

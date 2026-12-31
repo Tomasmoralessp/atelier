@@ -71,6 +71,10 @@ export interface Artwork {
   added_at: string | null;
   original_name: string | null;
   source_folder: string | null;
+  /** Versions of one work share this: the id of the cover. Missing on older servers. */
+  group_id?: string | null;
+  /** How many versions there are; 0 when it stands alone. */
+  group_size?: number;
   colors: ArtworkColor[];
 }
 
@@ -80,7 +84,6 @@ export interface ArtworkFilters {
   sort?: SortOrder;
   /** Any of these years. */
   years?: number[];
-  source_folder?: string;
   /** Search in original file names. */
   q?: string;
   file_type?: FileType;
@@ -123,6 +126,12 @@ export function mergeSummary(into: ImportSummary, next: ImportSummary) {
   into.skipped.push(...next.skipped);
 }
 
+const postJson = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 /** POST to the local backend (imports and backups always run on this computer). */
 function postLocal<T>(path: string, body: unknown) {
   return request<T>(
@@ -141,6 +150,9 @@ export function assetUrl(fileUrl: string) {
   if (/^https?:\/\//.test(fileUrl)) return fileUrl;
   return `${API_BASE}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`;
 }
+
+/** Formats the web view cannot play: the server makes an MP4 copy. */
+export const needsCopy = (work: Artwork) => ["avi", "mkv"].includes(work.file_extension);
 
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -175,7 +187,6 @@ function toSearch(filters: ArtworkFilters) {
     p.set("date_from", `${Math.min(...filters.years)}-01-01`);
     p.set("date_to", `${Math.max(...filters.years)}-12-31`);
   }
-  if (filters.source_folder) p.set("source_folder", filters.source_folder);
   if (filters.q?.trim()) p.set("q", filters.q.trim());
   if (filters.file_type) p.set("file_type", filters.file_type);
   if (filters.image_type) p.set("image_type", filters.image_type);
@@ -212,7 +223,6 @@ export const api = {
   },
   getArtwork: (id: string) => request<Artwork>(`/artworks/${id}`),
   extensions: () => request<string[]>(`/artworks/extensions`),
-  folders: () => request<{ folder: string; count: number }[]>(`/artworks/folders`),
   years: () => request<{ year: number; count: number }[]>(`/artworks/years`),
   listTags: () => request<Tag[]>(`/tags/`),
   createTag: (name: string) =>
@@ -232,6 +242,21 @@ export const api = {
       });
     }
   },
+  /** All the versions of a work, the cover first. */
+  versions: (id: string) => request<Artwork[]>(`/groups/${id}`),
+  /** Put versions together, or change the cover of a group. */
+  group: (ids: string[], cover: string) =>
+    request<Artwork[]>(`/groups`, postJson({ artwork_ids: ids, cover_id: cover })),
+  separate: (ids: string[]) => request(`/groups/separate`, postJson({ artwork_ids: ids })),
+  /** Different works: not proposed together again. With others: none of ids goes with them. */
+  notSimilar: (ids: string[], others: string[] = []) =>
+    request(`/groups/not-similar`, postJson({ artwork_ids: ids, others })),
+  suggestions: () => request<{ pending: number; sets: Artwork[][] }>(`/groups/suggestions`),
+  /** For AVI and MKV: the MP4 copy the server makes, and whether it is ready. */
+  playable: (id: string) =>
+    request<{ status: "ready" | "working" | "failed" | "unavailable"; url: string }>(
+      `/playable/${id}`,
+    ),
   /** Store a file with its details already known. */
   ingest: (file: File, metadata: Record<string, unknown>) => {
     const form = new FormData();

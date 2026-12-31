@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Copy, Download, Loader2, Palette, Trash2 } from "lucide-react";
+import { Bookmark, Copy, Download, Layers, Loader2, Palette, Trash2 } from "lucide-react";
 import { TagsMenuItem, SettingsMenuItem } from "@/components/HeaderMenuItems";
 import { CheckSquare, X, SlidersHorizontal, Tags, MoreVertical } from "lucide-react";
 import {
@@ -23,6 +23,7 @@ import {
 import { loadFilters, saveFilters } from "@/lib/filterStore";
 import { clearClaudeView, useClaudeView } from "@/lib/claudeView";
 import { copyWorks } from "@/lib/copyWorks";
+import { collapse, filesIn, groupKey, withVersions } from "@/lib/groups";
 import { saveZip } from "@/lib/saveZip";
 import {
   isSectionTag,
@@ -134,16 +135,27 @@ export default function GridPage() {
   const items = useMemo(() => {
     if (!artworks) return [];
     if (!claudeView) {
-      return section === "all" ? artworks : artworks.filter((a) => sectionOf(a) === section);
+      return collapse(
+        section === "all" ? artworks : artworks.filter((a) => sectionOf(a) === section),
+      );
     }
     const byId = new Map(artworks.map((a) => [a.id, a]));
     return claudeView.ids.flatMap((id) => byId.get(id) ?? []);
   }, [artworks, claudeView, section]);
 
   const counts = useMemo(() => {
-    const result = { all: artworks?.length ?? 0, own: 0, reference: 0, unsorted: 0 };
-    artworks?.forEach((a) => (result[sectionOf(a)] += 1));
-    return result;
+    // A group counts once, as it is one card.
+    const seen = { all: new Set(), own: new Set(), reference: new Set(), unsorted: new Set() };
+    artworks?.forEach((a) => {
+      seen.all.add(groupKey(a));
+      seen[sectionOf(a)].add(groupKey(a));
+    });
+    return {
+      all: seen.all.size,
+      own: seen.own.size,
+      reference: seen.reference.size,
+      unsorted: seen.unsorted.size,
+    };
   }, [artworks]);
 
   // A new view from Claude starts from its own selection.
@@ -158,6 +170,31 @@ export default function GridPage() {
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   // Everything the current filters match, also what has not been scrolled to yet.
   const allSelected = items.length > 0 && selected.length === items.length;
+
+  const chosen = useMemo(
+    () => items.filter((i) => selectedSet.has(i.id)),
+    [items, selectedSet],
+  );
+  // Works Claude shows are exactly those files. Elsewhere a card is all its versions.
+  const chosenFiles = claudeView ? chosen.length : filesIn(chosen);
+  const allChosen = () => (claudeView ? Promise.resolve(chosen) : withVersions(chosen));
+
+  const groupSelection = async () => {
+    setApplying(true);
+    try {
+      // The first one chosen goes on the cover.
+      const made = await api.group(selected, selected[0]!);
+      toast.success(`${made.length} versions together`);
+      clearClaudeView();
+      setSelected([]);
+      setSelectionMode(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not group them");
+    } finally {
+      setApplying(false);
+      invalidate();
+    }
+  };
 
   const changeFilters = (next: ArtworkFilters) => {
     clearClaudeView();
@@ -175,10 +212,7 @@ export default function GridPage() {
   const moveSelection = async (target: "own" | "reference") => {
     setApplying(true);
     try {
-      await moveTo(
-        target,
-        items.filter((i) => selectedSet.has(i.id)),
-      );
+      await moveTo(target, await allChosen());
       const label = SECTIONS.find((s) => s.key === target)!.label;
       toast.success(`${selected.length} moved to ${label}`);
       setSelected([]);
@@ -264,11 +298,11 @@ export default function GridPage() {
     setApplying(true);
     try {
       await Promise.all(
-        selected.map((id) => {
-          const art = items.find((i) => i.id === id);
-          const ids = Array.from(new Set([...(art?.tags.map((t) => t.id) ?? []), tagId]));
-          return api.updateArtwork(id, { tag_ids: ids });
-        }),
+        (await allChosen()).map((art) =>
+          api.updateArtwork(art.id, {
+            tag_ids: Array.from(new Set([...art.tags.map((t) => t.id), tagId])),
+          }),
+        ),
       );
       toast.success(`Tag applied to ${selected.length} artworks`);
       invalidate();
@@ -281,8 +315,9 @@ export default function GridPage() {
 
   const handleDeleteSelection = async () => {
     try {
-      await deleteArtworks.mutateAsync(selected);
-      toast.success(`${selected.length} artworks deleted`);
+      const ids = (await allChosen()).map((a) => a.id);
+      await deleteArtworks.mutateAsync(ids);
+      toast.success(`${ids.length} files deleted`);
       setSelected([]);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not delete artworks");
@@ -372,6 +407,12 @@ export default function GridPage() {
           </Button>
 
           <div className="hidden items-center gap-0.5 sm:flex sm:gap-1">
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/similar" aria-label="Find versions" title="Find versions of the same work">
+                <Layers className="size-4" />
+                <span className="hidden xl:inline">Versions</span>
+              </Link>
+            </Button>
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant="ghost" size="sm" aria-label="Manage tags" title="Manage tags">
@@ -509,6 +550,18 @@ export default function GridPage() {
               </div>
             </PopoverContent>
           </Popover>
+          {selected.length > 1 && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={applying}
+              title="Versions of the same work: keep them together"
+              onClick={() => void groupSelection()}
+            >
+              <Layers className="size-3.5" />
+              <span className="hidden sm:inline">Group</span>
+            </Button>
+          )}
           <Button
             size="sm"
             variant="outline"
@@ -555,6 +608,8 @@ export default function GridPage() {
                 <AlertDialogTitle>Delete {selected.length} artworks?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This will permanently remove the files and their data. This cannot be undone.
+                  {chosenFiles > selected.length &&
+                    ` Some are groups: with all their versions, ${chosenFiles} files will go. To delete only one version, open the group.`}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

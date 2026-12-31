@@ -32,6 +32,8 @@ class ArtworkResponse(BaseModel):
     added_at: Optional[datetime] = None
     original_name: Optional[str] = None
     source_folder: Optional[str] = None
+    group_id: Optional[str] = None
+    group_size: int = 0
     colors: list[ColorResponse] = []
     file_url: str = ""
     thumb_url: Optional[str] = None
@@ -46,8 +48,7 @@ class ArtworkResponse(BaseModel):
     def build_file_url(self):
         folder = "videos" if self.file_type == "video" else "images"
         self.file_url = f"/{folder}/{self.id}.{self.file_extension}"
-        if self.file_type == "image":
-            self.thumb_url = f"/thumbs/{self.id}.jpg"
+        self.thumb_url = f"/thumbs/{self.id}.jpg"
         return self
 
 
@@ -80,6 +81,22 @@ class ArtworkFilter(BaseModel):
 
 class ArtworkDeleteRequest(BaseModel):
     artwork_ids: list[str]
+
+
+class GroupRequest(BaseModel):
+    artwork_ids: list[str] = Field(min_length=2, max_length=500)
+    cover_id: Optional[str] = None  # default: the first one
+
+
+class GroupMembersRequest(BaseModel):
+    artwork_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class NotSimilarRequest(BaseModel):
+    """With others: none of artwork_ids is a version of any of others.
+    Without: all of artwork_ids are different works."""
+    artwork_ids: list[str] = Field(min_length=1, max_length=500)
+    others: list[str] = Field(default=[], max_length=500)
 
 
 class ArtworkExportRequest(BaseModel):

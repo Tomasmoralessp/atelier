@@ -27,7 +27,9 @@ from pipeline.export import write_zip
 from pipeline.hashing import compute_hash
 from pipeline.orchestrator import artwork_exists, process_batch, save_artwork
 from pipeline.storage import save_upload_to_temp
+from pipeline.groups import leave_group
 from pipeline.thumbnails import thumb_path
+from pipeline.video import playable_path
 from pipeline.colors import rgb_to_lab, lab_distance
 from database.models import Artwork, ArtworkTag, ArtworkColor
 from database.engine import get_session
@@ -317,6 +319,8 @@ def delete_artworks(
             )
         settings.resolve_media_path(artwork.file_path).unlink(missing_ok=True)
         thumb_path(artwork.id).unlink(missing_ok=True)
+        playable_path(artwork.id).unlink(missing_ok=True)
+        leave_group(session, artwork)
         session.delete(artwork)
     session.commit()
     return True

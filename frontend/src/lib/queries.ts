@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Artwork, type ArtworkFilters } from "./api";
+import { withVersions } from "./groups";
 import { moveTo } from "./sections";
 import type { Edit } from "./editWork";
 
@@ -18,12 +19,17 @@ export function useYears() {
   return useQuery({ queryKey: ["years"], queryFn: api.years });
 }
 
-export function useFolders() {
-  return useQuery({ queryKey: ["folders"], queryFn: api.folders });
-}
-
 export function useArtwork(id: string) {
   return useQuery({ queryKey: ["artwork", id], queryFn: () => api.getArtwork(id) });
+}
+
+/** The versions of a work, once it is known to have more than one. */
+export function useVersions(work: Artwork | undefined) {
+  return useQuery({
+    queryKey: ["versions", work?.id],
+    queryFn: () => api.versions(work!.id),
+    enabled: (work?.group_size ?? 0) > 1,
+  });
 }
 
 export function useTags() {
@@ -40,7 +46,7 @@ export function useInvalidateArtworks() {
     qc.invalidateQueries({ queryKey: ["artworks"] });
     qc.invalidateQueries({ queryKey: ["artwork"] });
     qc.invalidateQueries({ queryKey: ["extensions"] });
-    qc.invalidateQueries({ queryKey: ["folders"] });
+    qc.invalidateQueries({ queryKey: ["versions"] });
     qc.invalidateQueries({ queryKey: ["years"] });
   };
 }
@@ -78,8 +84,8 @@ export function useMoveTo() {
   const invalidate = useInvalidateArtworks();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ target, works }: { target: "own" | "reference"; works: Artwork[] }) =>
-      moveTo(target, works),
+    mutationFn: async ({ target, works }: { target: "own" | "reference"; works: Artwork[] }) =>
+      moveTo(target, await withVersions(works)),
     onSettled: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["tags"] });
