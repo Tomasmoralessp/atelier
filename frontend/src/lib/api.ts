@@ -223,6 +223,15 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ artwork_ids: ids }),
     }),
+  exportZip: async (ids: string[]): Promise<Blob> => {
+    const res = await fetch(`${API_BASE}/artworks/export`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ artwork_ids: ids }),
+    });
+    if (!res.ok) throw new Error((await res.text()) || `Export failed (${res.status})`);
+    return res.blob();
+  },
   updateArtwork: (
     id: string,
     patch: {

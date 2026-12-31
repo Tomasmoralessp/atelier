@@ -9,6 +9,7 @@ import GridPage from "@/pages/GridPage";
 import DetailPage from "@/pages/DetailPage";
 import { loadConfig, saveConfig, currentConfig } from "@/lib/config";
 import { connectBackend } from "@/lib/startup";
+import { ClaudeListener } from "@/lib/claudeView";
 import { isTauri } from "@/lib/utils";
 
 const queryClient = new QueryClient({
@@ -78,6 +79,7 @@ export default function App() {
         <QueryClientProvider client={queryClient}>
           <TooltipProvider delayDuration={200}>
             <HashRouter>
+              <ClaudeListener />
               <Routes>
                 <Route path="/" element={<GridPage />} />
                 <Route path="/artwork/:id" element={<DetailPage />} />

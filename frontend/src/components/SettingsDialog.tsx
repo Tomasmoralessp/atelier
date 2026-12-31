@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
@@ -113,7 +114,7 @@ export function SettingsDialog() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Where Atelier keeps your library.</DialogDescription>
+          <DialogDescription>Your library, and who can use it.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2">
@@ -156,6 +157,20 @@ export function SettingsDialog() {
             </p>
           </div>
         )}
+
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label htmlFor="mcp-enabled">Claude (MCP)</Label>
+            <p className="text-xs text-muted-foreground">
+              Lets Claude see, tag, add and export works. What you copy here is ready for it to use.
+            </p>
+          </div>
+          <Switch
+            id="mcp-enabled"
+            checked={draft.mcpEnabled}
+            onCheckedChange={(mcpEnabled) => setDraft({ ...draft, mcpEnabled })}
+          />
+        </div>
 
         <Button onClick={handleSave}>{needsRestart ? "Save and restart" : "Save"}</Button>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Copy, Loader2, Trash2 } from "lucide-react";
+import { Copy, Download, Loader2, Trash2 } from "lucide-react";
 import { TagsMenuItem, SettingsMenuItem } from "@/components/HeaderMenuItems";
 import { CheckSquare, X, SlidersHorizontal, Tags, MoreVertical } from "lucide-react";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
-import { api, assetUrl, type ArtworkFilters } from "@/lib/api";
+import { api, type ArtworkFilters } from "@/lib/api";
 import {
   useArtworks,
   useDeleteArtworks,
@@ -19,6 +19,9 @@ import {
   useTags,
 } from "@/lib/queries";
 import { loadFilters, saveFilters } from "@/lib/filterStore";
+import { clearClaudeView, useClaudeView } from "@/lib/claudeView";
+import { copyWorks } from "@/lib/copyWorks";
+import { saveZip } from "@/lib/saveZip";
 import { isTauri } from "@/lib/utils";
 
 import { ArtworkCard } from "@/components/ArtworkCard";
@@ -53,6 +56,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const PAGE_SIZE = 120;
+const ALL: ArtworkFilters = {};
 
 function LoadMore({ onVisible }: { onVisible: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -87,15 +91,17 @@ export default function GridPage() {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const [filters, setFilters] = useState<ArtworkFilters>({});
+  const claudeView = useClaudeView();
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
   const [lastIndex, setLastIndex] = useState<number | null>(null);
-  const { data: artworks, isLoading, error } = useArtworks(filters);
+  const { data: artworks, isLoading, error } = useArtworks(claudeView ? ALL : filters);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const { data: tags = [] } = useTags();
   const invalidate = useInvalidateArtworks();
   const deleteArtworks = useDeleteArtworks();
   const [applying, setApplying] = useState(false);
+  const [zipping, setZipping] = useState(false);
   // Render the grid in pages: thousands of cards at once make scrolling slow.
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const showMore = () => setVisibleCount((n) => n + PAGE_SIZE);
@@ -103,30 +109,66 @@ export default function GridPage() {
   useEffect(() => setFilters(loadFilters()), []);
   useEffect(() => saveFilters(filters), [filters]);
 
-  const items = useMemo(() => artworks ?? [], [artworks]);
+  const items = useMemo(() => {
+    if (!claudeView || !artworks) return artworks ?? [];
+    const byId = new Map(artworks.map((a) => [a.id, a]));
+    return claudeView.ids.flatMap((id) => byId.get(id) ?? []);
+  }, [artworks, claudeView]);
+
+  // A new view from Claude starts from its own selection.
+  const [shownView, setShownView] = useState<string | null>(null);
+  if ((claudeView?.at ?? null) !== shownView) {
+    setShownView(claudeView?.at ?? null);
+    setSelected(claudeView?.select ? claudeView.ids : []);
+    setSelectionMode(claudeView?.select ?? false);
+    setVisibleCount(PAGE_SIZE);
+  }
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  // Everything the current filters match, also what has not been scrolled to yet.
+  const allSelected = items.length > 0 && selected.length === items.length;
+
+  const changeFilters = (next: ArtworkFilters) => {
+    clearClaudeView();
+    setSelected([]); // Nothing stays selected out of sight.
+    setFilters(next);
+  };
 
   const handleCopySelection = async () => {
     try {
-      const { writeFiles } = await import("tauri-plugin-clipboard-api");
-      const { clearClipboardTemp, downloadToClipboardTemp } = await import("@/lib/clipboardTemp");
-
-      await clearClipboardTemp();
-
-      const selectedItems = selected
+      const works = selected
         .map((id) => items.find((i) => i.id === id))
         .filter((item): item is NonNullable<typeof item> => !!item);
-
-      const tempPaths = await Promise.all(
-        selectedItems.map((item) =>
-          downloadToClipboardTemp(assetUrl(item.file_url), `${item.id}.${item.file_extension}`),
-        ),
-      );
-
-      await writeFiles(tempPaths);
-      toast.success(`Copied ${tempPaths.length} files`);
+      await copyWorks(works);
+      toast.success(`Copied ${works.length} files`);
     } catch (e) {
-      console.error("Error al copiar:", e);
       toast.error(e instanceof Error ? e.message : "Could not copy files");
+    }
+  };
+
+  useEffect(() => {
+    if (!isTauri || !selected.length) return;
+    const onCopy = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea") || window.getSelection()?.toString()) return;
+      e.preventDefault();
+      void handleCopySelection();
+    };
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  });
+
+  const handleDownloadZip = async () => {
+    setZipping(true);
+    try {
+      const day = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD, local time
+      if (await saveZip(() => api.exportZip(selected), `atelier-${day}.zip`)) {
+        toast.success(`Zip ready with ${selected.length} files`);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not create the zip");
+    } finally {
+      setZipping(false);
     }
   };
 
@@ -223,12 +265,21 @@ export default function GridPage() {
               <div className="mt-6">
                 <UploadZone />
                 <div className="mt-6">
-                  <FilterPanel filters={filters} onChange={setFilters} />
+                  <FilterPanel filters={filters} onChange={changeFilters} />
                 </div>
               </div>
             </SheetContent>
           </Sheet>
 
+          {selectionMode && items.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelected(allSelected ? [] : items.map((i) => i.id))}
+            >
+              {allSelected ? "Deselect all" : `Select all (${items.length})`}
+            </Button>
+          )}
           <Button
             variant={selectionMode ? "default" : "ghost"}
             size="sm"
@@ -280,7 +331,7 @@ export default function GridPage() {
         <aside className="sticky top-[73px] hidden h-[calc(100vh-73px)] w-72 shrink-0 overflow-y-auto border-r border-border bg-surface px-5 py-6 lg:block">
           <UploadZone />
           <div className="mt-6">
-            <FilterPanel filters={filters} onChange={setFilters} />
+            <FilterPanel filters={filters} onChange={changeFilters} />
           </div>
         </aside>
 
@@ -288,6 +339,17 @@ export default function GridPage() {
           <div className="mb-6 lg:hidden">
             <UploadZone />
           </div>
+          {claudeView && (
+            <div className="mb-6 flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-2">
+              <p className="min-w-0 truncate text-sm">
+                {claudeView.title}{" "}
+                <span className="text-muted-foreground">({items.length}, from Claude)</span>
+              </p>
+              <Button size="sm" variant="outline" onClick={clearClaudeView}>
+                Show all
+              </Button>
+            </div>
+          )}
           {isLoading && (
             <div className="flex justify-center py-24 text-muted-foreground">
               <Loader2 className="size-5 animate-spin" />
@@ -317,7 +379,7 @@ export default function GridPage() {
                 >
                   <ArtworkCard
                     artwork={artwork}
-                    selected={selected.includes(artwork.id)}
+                    selected={selectedSet.has(artwork.id)}
                     selectionMode={selectionMode}
                     onSelect={(e) => handleSelect(index, e)}
                     onOpen={() => navigate(`/artwork/${artwork.id}`)}
@@ -368,6 +430,14 @@ export default function GridPage() {
               <span className="hidden sm:inline">Copy</span>
             </Button>
           )}
+          <Button size="sm" variant="outline" disabled={zipping} onClick={handleDownloadZip}>
+            {zipping ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            <span className="hidden sm:inline">Zip</span>
+          </Button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button size="sm" variant="outline" className="text-destructive">

@@ -71,6 +71,25 @@ Digital art collections grow messy fast: thousands of files, no consistent names
 docker-compose up -d   # http://localhost:3000
 ```
 
+## Zip export and MCP server
+
+Select works in the grid (**Select all** takes everything the filters match) and press **Zip** to
+download the originals. A server needs this version too (`POST /artworks/export`).
+
+`mcp/atelier_mcp.py` lets an assistant such as Claude filter, look at, classify, tag, add and export
+works, and show the results in the desktop app ("find the ones with this blue"). It cannot delete:
+it leaves the works selected in the app and you press Delete.
+
+It needs [uv](https://docs.astral.sh/uv/). With the desktop app open:
+
+```bash
+claude mcp add atelier -- uv run /path/to/atelier_mcp.py
+```
+
+It uses the library set in the desktop app, or the server in `ATELIER_URL`. **Copy** (or Cmd/Ctrl+C on
+a selection) also tells it which works you copied, so you can say "look at the ones I copied". Turn
+that off in Settings, *Claude (MCP)*.
+
 ## Built with
 
 FastAPI · SQLite · React 19 · TypeScript · Tailwind CSS · Tauri · Docker

@@ -1,0 +1,173 @@
+"""Runs the MCP server against a real Atelier backend on a temporary library.
+
+    ATELIER_PYTHON=backend/.venv/bin/python \
+      uv run --with 'mcp>=1.26,<2' --with httpx --with pillow --with pytest pytest mcp
+"""
+
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import httpx
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parent))
+import atelier_mcp as am  # noqa: E402
+
+BACKEND = Path(__file__).parent.parent / "backend"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def not_the_real_app(tmp_path_factory):
+    os.environ["ATELIER_CONFIG_DIR"] = str(tmp_path_factory.mktemp("app"))
+    yield
+    del os.environ["ATELIER_CONFIG_DIR"]
+
+
+@pytest.fixture
+def config_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATELIER_CONFIG_DIR", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    # remote mode stores uploads without running the image classifier
+    env = dict(os.environ, ATELIER_MODE="remote",
+               ATELIER_DATA_DIR=str(tmp_path_factory.mktemp("library")))
+    env.pop("ATELIER_SERVER_URL", None)
+    process = subprocess.Popen([os.environ.get("ATELIER_PYTHON", sys.executable), "run.py",
+                                "--port", str(port)], cwd=BACKEND, env=env)
+    url = f"http://127.0.0.1:{port}"
+    os.environ["ATELIER_URL"] = url
+    try:
+        for _ in range(200):
+            try:
+                httpx.get(url + "/health", timeout=1)
+                break
+            except httpx.HTTPError:
+                assert process.poll() is None, "the backend stopped"
+                time.sleep(0.2)
+        yield url
+    finally:
+        process.terminate()
+        process.wait(10)
+        del os.environ["ATELIER_URL"]
+
+
+@pytest.fixture(scope="module")
+def works(server, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("in")
+    Image.new("RGB", (3000, 1500), (30, 80, 200)).save(folder / "mar azul.png")
+    Image.new("RGBA", (50, 50), (0, 0, 0, 0)).save(folder / "logo.png")
+    result = am.add_works([str(folder / "mar azul.png"), str(folder / "logo.png"), "/nope.png"])
+    assert sorted(result["imported"]) == ["logo.png", "mar azul.png"]
+    assert result["skipped"][0]["reason"] == "file not found"
+    return {w["name"]: w["id"] for w in am.list_works()["works"]}
+
+
+def shown(config_dir):
+    return json.loads((config_dir / "from-claude.json").read_text())
+
+
+def test_show_classify_and_suggest_deletion(works, config_dir):
+    sea, logo = works["mar azul.png"], works["logo.png"]
+    found = am.list_works(name="azul", show_in_atelier=True, title="Azules")
+    assert found["total"] == 1 and "1 works sent" in found["atelier"]
+    view = shown(config_dir)["view"]
+    assert (view["title"], view["ids"], view["select"]) == ("Azules", [sea], False)
+
+    am.classify_works([sea], image_type="painting", subject="landscape")
+    assert am.get_work(sea)["image_type"] == "painting"
+    after = shown(config_dir)
+    assert after["view"] == view and after["at"] != view["at"]  # refreshes, keeps the view
+
+    am.suggest_deletion([logo, sea], "duplicates")
+    view = shown(config_dir)["view"]
+    assert view["ids"] == [logo, sea] and view["select"]
+    assert am.list_works()["total"] == 2  # nothing deleted
+    with pytest.raises(ToolError, match="Not in the library"):
+        am.show_works(["nope"], "x")
+
+
+def test_filter_and_tag(works):
+    sea, logo = works["mar azul.png"], works["logo.png"]
+    assert [w["id"] for w in am.list_works(name="azul")["works"]] == [sea]
+    assert am.tag_works([sea], "Portfolio") == {"tag": "Portfolio", "changed": 1,
+                                                "already_tagged": 0}
+    am.tag_works([sea], "favorito")
+    assert am.tag_works([sea, logo], "portfolio")["changed"] == 1
+    assert am.list_works(tag="PORTFOLIO")["total"] == 2
+    assert {t["name"] for t in am.get_work(sea)["tags"]} == {"portfolio", "favorito"}
+    with pytest.raises(ToolError, match="No tag"):
+        am.list_works(tag="nope")
+
+
+def test_view(works):
+    picture, details = am.view_work(works["mar azul.png"], max_side=300)
+    assert Image.open(io.BytesIO(picture.data)).size == (300, 150)
+    assert json.loads(details)["name"] == "mar azul.png"
+
+
+def test_copied_works(works, config_dir):
+    with pytest.raises(ToolError, match="Nothing copied"):
+        am.get_copied_works()
+    ids = [works["mar azul.png"], works["logo.png"], "gone"]
+    (config_dir / "copied.json").write_text(json.dumps({"ids": ids, "at": "now"}))
+    result = am.get_copied_works()
+    assert [json.loads(result[i])["name"] for i in (2, 4)] == ["mar azul.png", "logo.png"]
+    assert "404" in result[5]
+
+
+def test_address(config_dir, monkeypatch):
+    monkeypatch.delenv("ATELIER_URL")
+    assert am.base_url() == "http://127.0.0.1:8000"
+    (config_dir / "api.json").write_text('{"url": "http://127.0.0.1:5555"}')
+    assert am.base_url() == "http://127.0.0.1:5555"
+    (config_dir / "atelier-config.json").write_text('{"mode": "remote", "apiBase": "http://nas/"}')
+    assert am.base_url() == "http://nas"
+
+
+def test_switch_in_settings(works, config_dir):
+    config = config_dir / "atelier-config.json"
+    config.write_text('{"mcpEnabled": false}')
+    for tool in (am.library_info, am.list_works, lambda: am.tag_works([works["logo.png"]], "x")):
+        with pytest.raises(ToolError, match="off in Atelier"):
+            tool()
+    config.write_text('{"mcpEnabled": true}')
+    assert am.list_works()["total"] == 2
+
+
+def test_export_folder_for_slides(works, tmp_path):
+    ids = [works["mar azul.png"], works["logo.png"]]
+    result = am.export_works(ids, "Portfolio", for_slides=True, destination=str(tmp_path))
+    out = Path(result["path"])
+    assert result["files"] == ["001-mar azul.jpg", "002-logo.jpg"]
+    assert Image.open(out / "001-mar azul.jpg").size == (2400, 1200)
+    assert Image.open(out / "002-logo.jpg").getpixel((5, 5)) == (255, 255, 255)
+    assert [w["id"] for w in json.loads((out / "works.json").read_text())] == ids
+    again = am.export_works(ids, "Portfolio", destination=str(tmp_path))
+    assert again["path"] != result["path"]
+
+
+def test_export_zip_and_name_cannot_escape(works, tmp_path):
+    result = am.export_works([works["logo.png"]], "../x", as_zip=True, destination=str(tmp_path))
+    assert Path(result["path"]).parent == tmp_path
+    assert zipfile.ZipFile(result["path"]).namelist() == ["001-logo.png", "works.json"]
+
+
+def test_clear_error_when_atelier_is_off(monkeypatch):
+    monkeypatch.setenv("ATELIER_URL", "http://127.0.0.1:9")
+    with pytest.raises(ToolError, match="does not answer"):
+        am.library_info()

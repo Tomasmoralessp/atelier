@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { api, setApiBase } from "@/lib/api";
-import type { AppConfig } from "@/lib/config";
+import { writeAppFile, type AppConfig } from "@/lib/config";
 
 // The first launch after install is slow: macOS verifies every bundled
 // library of the backend once. Later launches take a few seconds.
@@ -37,6 +37,8 @@ export async function connectBackend(config: AppConfig) {
   const dataDir = await resolveDataDir(config);
   const localUrl = await invoke<string>("start_backend", { dataDir, serverUrl });
   setApiBase(serverUrl ?? localUrl, localUrl);
+  // The local port changes on every start: tell the MCP server where to look.
+  await writeAppFile("api.json", { url: serverUrl ?? localUrl }).catch(() => {});
 
   if (serverUrl) {
     try {

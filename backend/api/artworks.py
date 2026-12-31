@@ -1,17 +1,21 @@
 import json
+import uuid
 from datetime import datetime, time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, UploadFile, HTTPException, Query
+from fastapi.responses import FileResponse
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
+from starlette.background import BackgroundTask
 
 from schemas.artwork import (
     ArtworkResponse,
     ArtworkUpdate,
     ArtworkFilter,
     ArtworkDeleteRequest,
+    ArtworkExportRequest,
     ImportSummaryResponse,
     IngestMetadata,
     KnownIdsRequest,
@@ -19,6 +23,7 @@ from schemas.artwork import (
 from sqlalchemy.orm import Session
 
 import settings
+from pipeline.export import write_zip
 from pipeline.hashing import compute_hash
 from pipeline.orchestrator import artwork_exists, process_batch, save_artwork
 from pipeline.storage import save_upload_to_temp
@@ -190,6 +195,27 @@ async def post_artworks(
         for path in temp_paths:
             path.unlink(missing_ok=True)
     return ImportSummaryResponse.model_validate(summary, from_attributes=True)
+
+
+@router.post("/export")
+def export_artworks(request: ArtworkExportRequest, session: Session = Depends(get_session)):
+    """The original files of these artworks as one zip, in the order given."""
+    ids = list(dict.fromkeys(request.artwork_ids))
+    found = {a.id: a for a in session.scalars(select(Artwork).where(Artwork.id.in_(ids)))}
+    settings.TEMP_DIR.mkdir(parents=True, exist_ok=True)
+    path = settings.TEMP_DIR / f"export-{uuid.uuid4().hex}.zip"
+    try:
+        count = write_zip([found[i] for i in ids if i in found], path)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    if not count:
+        path.unlink(missing_ok=True)
+        raise HTTPException(404, detail="None of these artworks were found")
+    return FileResponse(
+        path, media_type="application/zip", filename="atelier.zip",
+        background=BackgroundTask(path.unlink, missing_ok=True),
+    )
 
 
 @router.post("/known")

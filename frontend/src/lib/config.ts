@@ -14,6 +14,8 @@ export interface AppConfig {
   apiBase: string;
   /** Last folder used for backups. */
   backupDir: string | null;
+  /** Let Claude use this library through the MCP server. */
+  mcpEnabled: boolean;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -21,19 +23,34 @@ export const DEFAULT_CONFIG: AppConfig = {
   dataDir: null,
   apiBase: "",
   backupDir: null,
+  mcpEnabled: true,
 };
 
 /** The config the app is currently running with (set once at startup). */
 export let currentConfig: AppConfig = DEFAULT_CONFIG;
 
-async function getConfigPath(): Promise<string> {
+async function appFilePath(filename: string): Promise<string> {
   const dir = await appConfigDir();
   await mkdir(dir, { recursive: true });
-  return join(dir, CONFIG_FILENAME);
+  return join(dir, filename);
+}
+
+/** Write a small JSON file next to the config (the MCP server reads them). */
+export async function writeAppFile(filename: string, data: unknown): Promise<void> {
+  await writeTextFile(await appFilePath(filename), JSON.stringify(data, null, 2));
+}
+
+/** null when the file is missing or half written. */
+export async function readAppFile<T>(filename: string): Promise<T | null> {
+  try {
+    return JSON.parse(await readTextFile(await join(await appConfigDir(), filename))) as T;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadConfig(): Promise<AppConfig> {
-  const path = await getConfigPath();
+  const path = await appFilePath(CONFIG_FILENAME);
   let stored: Partial<AppConfig> = {};
   if (await exists(path)) {
     try {
@@ -50,7 +67,6 @@ export async function loadConfig(): Promise<AppConfig> {
 }
 
 export async function saveConfig(config: AppConfig): Promise<void> {
-  const path = await getConfigPath();
-  await writeTextFile(path, JSON.stringify(config, null, 2));
+  await writeAppFile(CONFIG_FILENAME, config);
   currentConfig = config;
 }

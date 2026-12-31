@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from pipeline.categories import ImageType, Subject, ArtTechnique
 from schemas.tags import TagResponse
@@ -80,6 +80,10 @@ class ArtworkFilter(BaseModel):
 
 class ArtworkDeleteRequest(BaseModel):
     artwork_ids: list[str]
+
+
+class ArtworkExportRequest(BaseModel):
+    artwork_ids: list[str] = Field(min_length=1, max_length=2000)
 
 
 class SkippedFile(BaseModel):

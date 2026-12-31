@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { assetUrl, formatDate, labelize, type ArtworkFilters } from "@/lib/api";
 import { useArtwork, useArtworks, useDeleteArtworks } from "@/lib/queries";
 import { loadFilters } from "@/lib/filterStore";
+import { copyWorks } from "@/lib/copyWorks";
 import { isTauri } from "@/lib/utils";
 import { ColorSwatches } from "@/components/ColorSwatches";
 import { ReviewPanel } from "@/components/ReviewPanel";
@@ -49,8 +50,7 @@ export default function DetailPage() {
   const handleCopy = async () => {
     if (!artwork) return;
     try {
-      const { writeFiles } = await import("tauri-plugin-clipboard-api");
-      await writeFiles([artwork.file_path]);
+      await copyWorks([artwork]);
       toast.success("Copied to clipboard");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not copy file");
