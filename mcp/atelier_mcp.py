@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -29,7 +30,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from PIL import Image as Pillow
-from PIL import ImageOps
+from PIL import ImageDraw, ImageFont, ImageOps
 
 APP_ID = "dev.atelier.app"
 UNSAFE = re.compile(r'[\x00-\x1f<>:"/\\|?*]+')
@@ -44,7 +45,9 @@ Technique = Literal["watercolor", "oil", "acrylic", "pencil_sketch", "ink", "col
 
 mcp = FastMCP("atelier", instructions=(
     "An art library. The type, subject and technique labels come from an automatic classifier "
-    "and may be wrong: look at a work with view_work before describing it. The user can watch "
+    "and may be wrong: look at a work before describing it. To choose among many, use list_works with "
+    "compact and then view_works, which shows 30 in one picture; view_work is for a close look at one. "
+    "The user can watch "
     "Atelier while talking to you: show them results there. The library mixes the artist's own work "
     "with other people's images kept as references. Each work has a section: own, reference or "
     "unsorted (nobody has said yet, so it may be a reference). Portfolios, CVs and anything shown "
@@ -108,8 +111,10 @@ def call(method: str, path: str, **kwargs) -> httpx.Response:
         raise ToolError("Claude (MCP) is off in Atelier's settings. The user can turn it on there.")
     url = base_url()
     try:
-        response = httpx.request(method, url + path,
-                                 timeout=httpx.Timeout(120, connect=8), **kwargs)
+        # retries: only for connections that never opened, so nothing is sent twice.
+        with httpx.Client(transport=httpx.HTTPTransport(retries=2),
+                          timeout=httpx.Timeout(120, connect=8)) as client:
+            response = client.request(method, url + path, **kwargs)
     except httpx.HTTPError as exc:
         raise ToolError(f"Atelier does not answer at {url} ({type(exc).__name__}). Is the app or "
                         "the server running, and the VPN on?") from None
@@ -163,13 +168,14 @@ def list_works(name: str = "", image_type: ImageType | None = None, subject: Sub
                color_tolerance: int = 25, show_in_atelier: bool = False, title: str = "",
                file_type: Literal["image", "video"] | None = "image",
                sort: Literal["newest", "oldest", "added"] = "newest",
-               limit: int = 40, offset: int = 0) -> dict:
+               limit: int = 40, offset: int = 0, compact: bool = False) -> dict:
     """Filter the library; all filters combine. References are left out unless
     section is reference or all. For a portfolio use section own. name: part of the file name.
     folder includes subfolders. Dates: YYYY-MM-DD. color: hex such as #1e50c8;
     color_tolerance: 10 strict to 50 loose. show_in_atelier: also put ALL the
     matches on the user's screen in Atelier under this title. Use it when they
-    ask to find, filter or see works."""
+    ask to find, filter or see works. compact: only id, name, type and folder,
+    enough to choose which ones to look at with view_works."""
     params: dict = {"q": name, "image_type": image_type, "subject": subject,
                     "art_technique": technique, "source_folder": folder, "date_from": date_from,
                     "date_to": date_to, "file_type": file_type, "sort": sort}
@@ -193,7 +199,9 @@ def list_works(name: str = "", image_type: ImageType | None = None, subject: Sub
         works = [w for w in works if section_of(w) == section]
     limit, offset = max(1, min(limit, 200)), max(0, offset)
     result = {"total": len(works), "references_left_out": hidden, "offset": offset,
-              "works": [brief(w) for w in works[offset:offset + limit]]}
+              "works": [{k: v for k, v in brief(w).items()
+                         if not compact or k in ("id", "name", "type", "folder")}
+                        for w in works[offset:offset + limit]]}
     if show_in_atelier:
         result["atelier"] = show([w["id"] for w in works], title or name or tag or color)
     return result
@@ -228,6 +236,45 @@ def suggest_deletion(work_ids: list[str], reason: str) -> str:
 def view_work(work_id: str, max_side: int = 1024) -> list:
     """See one image (made smaller) with its details."""
     return picture(get_work(work_id), max_side)
+
+
+SHEET, COLUMNS, CELL, LABEL = 30, 6, 240, 26
+
+
+@mcp.tool(annotations=READ)
+def view_works(work_ids: list[str], offset: int = 0) -> list:
+    """See many works at once: one picture with up to 30 numbered thumbnails, and
+    which id each number is. Far cheaper than view_work for choosing or comparing.
+    Give all the ids and go on with offset."""
+    ids, offset = check_known(work_ids), max(0, offset)
+    if not (page := ids[offset:offset + SHEET]):
+        raise ToolError(f"There are only {len(ids)} works")
+
+    def load(work_id: str) -> tuple[dict, Pillow.Image | None]:
+        work = get_work(work_id)
+        try:
+            data = call("GET", f"/thumbs/{work_id}.jpg").content
+            return work, Pillow.open(io.BytesIO(to_jpeg(data, CELL - 8)))
+        except (ToolError, OSError, ValueError):
+            return work, None
+
+    with ThreadPoolExecutor(4) as pool:
+        loaded = list(pool.map(load, page))
+    rows = -(-len(page) // COLUMNS)
+    sheet = Pillow.new("RGB", (min(len(page), COLUMNS) * CELL, rows * (CELL + LABEL)), "white")
+    draw, font, lines = ImageDraw.Draw(sheet), ImageFont.load_default(20), []
+    for i, (work, thumb) in enumerate(loaded):
+        number, x, y = offset + i + 1, i % COLUMNS * CELL, i // COLUMNS * (CELL + LABEL)
+        draw.text((x + 6, y + 1), str(number), "black", font)
+        if thumb:
+            sheet.paste(thumb, (x + (CELL - thumb.width) // 2, y + LABEL))
+        lines.append(f"{number} {work['id']} {work.get('original_name') or ''} "
+                     f"[{section_of(work)}]{'' if thumb else ' (no thumbnail)'}")
+    out = io.BytesIO()
+    sheet.save(out, "JPEG", quality=85)
+    if len(ids) > offset + SHEET:
+        lines.append(f"More: call again with offset={offset + SHEET} ({len(ids)} in total)")
+    return [Image(data=out.getvalue(), format="jpeg"), "\n".join(lines)]
 
 
 @mcp.tool(annotations=READ)

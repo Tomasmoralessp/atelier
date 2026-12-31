@@ -143,6 +143,25 @@ def test_view(works):
     assert json.loads(details)["name"] == "mar azul.png"
 
 
+def test_view_many(works, monkeypatch):
+    ids = [works["mar azul.png"], works["logo.png"]]
+    sheet, text = am.view_works(ids)
+    assert Image.open(io.BytesIO(sheet.data)).size == (2 * am.CELL, am.CELL + am.LABEL)
+    assert text.splitlines()[0].startswith(f"1 {ids[0]} mar azul.png [")
+    assert "no thumbnail" not in text and "More" not in text
+    monkeypatch.setattr(am, "SHEET", 1)
+    assert "offset=1 (2 in total)" in am.view_works(ids)[1]
+    assert am.view_works(ids, offset=1)[1].startswith(f"2 {ids[1]}")
+    with pytest.raises(ToolError, match="only 2"):
+        am.view_works(ids, offset=2)
+    with pytest.raises(ToolError, match="Not in the library"):
+        am.view_works(["gone"])
+
+
+def test_compact_list(works):
+    assert set(am.list_works(compact=True, section="all")["works"][0]) == {"id", "name", "type", "folder"}
+
+
 def test_copied_works(works, config_dir):
     with pytest.raises(ToolError, match="Nothing copied"):
         am.get_copied_works()
