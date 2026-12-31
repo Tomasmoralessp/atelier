@@ -78,9 +78,8 @@ export type SortOrder = "newest" | "oldest" | "added";
 
 export interface ArtworkFilters {
   sort?: SortOrder;
-  year?: number;
-  /** This year or earlier (the "Earlier" chip). */
-  until_year?: number;
+  /** Any of these years. */
+  years?: number[];
   source_folder?: string;
   /** Search in original file names. */
   q?: string;
@@ -172,11 +171,9 @@ async function request<T>(path: string, init?: RequestInit, base = API_BASE): Pr
 function toSearch(filters: ArtworkFilters) {
   const p = new URLSearchParams();
   if (filters.sort) p.set("sort", filters.sort);
-  if (filters.year) {
-    p.set("date_from", `${filters.year}-01-01`);
-    p.set("date_to", `${filters.year}-12-31`);
-  } else if (filters.until_year) {
-    p.set("date_to", `${filters.until_year}-12-31`);
+  if (filters.years?.length) {
+    p.set("date_from", `${Math.min(...filters.years)}-01-01`);
+    p.set("date_to", `${Math.max(...filters.years)}-12-31`);
   }
   if (filters.source_folder) p.set("source_folder", filters.source_folder);
   if (filters.q?.trim()) p.set("q", filters.q.trim());
@@ -206,7 +203,13 @@ export const api = {
   importFiles: (paths: string[], root?: string) =>
     postLocal<ImportSummary>(`/import/files`, { paths, root }),
   backup: (destination: string) => postLocal<BackupResult>(`/backup`, { destination }),
-  listArtworks: (filters: ArtworkFilters) => request<Artwork[]>(`/artworks/${toSearch(filters)}`),
+  listArtworks: async (filters: ArtworkFilters) => {
+    const works = await request<Artwork[]>(`/artworks/${toSearch(filters)}`);
+    const { years } = filters;
+    if (!years || years.length < 2) return works;
+    // The server takes one range of dates: drop the years in between that were not chosen.
+    return works.filter((w) => years.includes(Number((w.taken_at ?? w.added_at)?.slice(0, 4))));
+  },
   getArtwork: (id: string) => request<Artwork>(`/artworks/${id}`),
   extensions: () => request<string[]>(`/artworks/extensions`),
   folders: () => request<{ folder: string; count: number }[]>(`/artworks/folders`),

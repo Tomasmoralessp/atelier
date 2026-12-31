@@ -227,7 +227,14 @@ export function FilterPanel({
   const activeCount = Object.keys(filters).filter((k) => !NEUTRAL_KEYS.has(k)).length;
   const recentYears = years.slice(0, RECENT_YEARS);
   const earlier = years.slice(RECENT_YEARS);
-  const earlierUntil = earlier[0]?.year;
+  const chosen = filters.years ?? [];
+  const setYears = (next: number[]) =>
+    set({ years: next.length ? next.sort((a, b) => b - a) : undefined });
+  const earlierChosen = earlier.length > 0 && earlier.every((y) => chosen.includes(y.year));
+  const yearValue = [
+    ...recentYears.filter((y) => chosen.includes(y.year)).map((y) => y.year),
+    ...(earlierChosen ? ["Earlier"] : []),
+  ].join(", ");
   const earlierCount = earlier.reduce((n, y) => n + y.count, 0);
   const folderNames = shortFolderNames(folders.map((f) => f.folder));
   const showsImages = filters.file_type !== "video";
@@ -306,33 +313,29 @@ export function FilterPanel({
       </Section>
 
       {years.length > 0 && (
-        <Section
-          title="Year"
-          defaultOpen
-          value={filters.year?.toString() ?? (filters.until_year ? "Earlier" : undefined)}
-        >
+        <Section title="Year" defaultOpen value={yearValue}>
           <div className="flex flex-wrap gap-1.5">
             {recentYears.map(({ year, count }) => (
               <Chip
                 key={year}
-                active={filters.year === year}
+                active={chosen.includes(year)}
                 onClick={() =>
-                  set({ year: filters.year === year ? undefined : year, until_year: undefined })
+                  setYears(
+                    chosen.includes(year) ? chosen.filter((y) => y !== year) : [...chosen, year],
+                  )
                 }
               >
                 {year}
                 <span className="tabular-nums text-muted-foreground">{count}</span>
               </Chip>
             ))}
-            {earlierUntil && (
+            {earlier.length > 0 && (
               <Chip
-                active={filters.until_year === earlierUntil}
-                onClick={() =>
-                  set({
-                    year: undefined,
-                    until_year: filters.until_year === earlierUntil ? undefined : earlierUntil,
-                  })
-                }
+                active={earlierChosen}
+                onClick={() => {
+                  const rest = chosen.filter((y) => !earlier.some((e) => e.year === y));
+                  setYears(earlierChosen ? rest : [...rest, ...earlier.map((e) => e.year)]);
+                }}
               >
                 Earlier
                 <span className="tabular-nums text-muted-foreground">{earlierCount}</span>

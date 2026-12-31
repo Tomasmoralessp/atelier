@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { join, tempDir } from "@tauri-apps/api/path";
 import { exists, mkdir, readFile, remove, stat, writeFile } from "@tauri-apps/plugin-fs";
-import { fetch as download } from "@tauri-apps/plugin-http";
 
 import { api, assetUrl, type Artwork } from "@/lib/api";
+import { download } from "@/lib/download";
 
 /** A copy of a photo, open in the computer's image editor. */
 export interface Edit {
@@ -20,10 +20,9 @@ async function stamp(path: string) {
 export async function startEdit(work: Artwork): Promise<Edit> {
   const folder = await join(await tempDir(), "atelier-edit");
   if (!(await exists(folder))) await mkdir(folder, { recursive: true });
-  const response = await download(assetUrl(work.file_url));
-  if (!response.ok) throw new Error("Could not download the photo");
+  const bytes = await download(assetUrl(work.file_url));
   const path = await join(folder, `${work.id}.${work.file_extension}`);
-  await writeFile(path, new Uint8Array(await response.arrayBuffer()));
+  await writeFile(path, bytes);
   const edit = { path, ...(await stamp(path)) };
   await invoke("open_in_editor", { path });
   return edit;

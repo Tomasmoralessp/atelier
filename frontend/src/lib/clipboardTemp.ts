@@ -1,6 +1,7 @@
 import { remove, exists, mkdir, readDir, writeFile } from "@tauri-apps/plugin-fs";
 import { tempDir, join } from "@tauri-apps/api/path";
-import { fetch } from "@tauri-apps/plugin-http";
+
+import { download } from "@/lib/download";
 
 async function getClipboardTempDir(): Promise<string> {
   const base = await tempDir();
@@ -21,8 +22,7 @@ export async function clearClipboardTemp() {
 
 export async function downloadToClipboardTemp(url: string, filename: string): Promise<string> {
   const dir = await getClipboardTempDir();
-  const response = await fetch(url);
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await download(url);
   const destination = await join(dir, filename);
   await writeFile(destination, bytes);
   return destination;

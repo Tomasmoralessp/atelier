@@ -10,7 +10,8 @@ export function saveFilters(filters: ArtworkFilters) {
 export function loadFilters(): ArtworkFilters {
   if (typeof window === "undefined") return {};
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? "{}") as ArtworkFilters;
+    const { year, until_year, ...filters } = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
+    return (year && !filters.years ? { ...filters, years: [year] } : filters) as ArtworkFilters;
   } catch {
     return {};
   }
