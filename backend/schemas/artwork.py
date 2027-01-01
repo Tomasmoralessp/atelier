@@ -60,6 +60,7 @@ class ArtworkUpdate(BaseModel):
     art_technique: Optional[ArtTechnique] = None
     tag_ids: Optional[list[int]] = None
     reviewed: Optional[bool] = None
+    clear: list[Literal["subject", "art_technique"]] = []  # Labels to leave empty.
 
 
 class ArtworkFilter(BaseModel):

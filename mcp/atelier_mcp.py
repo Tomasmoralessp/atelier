@@ -38,7 +38,8 @@ READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 
 ImageType = Literal["photograph", "painting", "drawing", "illustration", "comic_art",
-                    "graphic_design", "logo", "product_design"]
+                    "graphic_design", "logo", "product_design", "screenshot", "document",
+                    "meme"]
 Subject = Literal["landscape", "person", "animal", "abstract", "object"]
 Technique = Literal["watercolor", "oil", "acrylic", "pencil_sketch", "ink", "collage",
                     "vector_art"]
@@ -456,21 +457,28 @@ def set_section(work_ids: list[str], section: Literal["own", "reference"]) -> di
 
 @mcp.tool(annotations=WRITE)
 def classify_works(work_ids: list[str], image_type: ImageType | None = None,
-                   subject: Subject | None = None, technique: Technique | None = None,
+                   subject: Subject | Literal["none"] | None = None,
+                   technique: Technique | Literal["none"] | None = None,
                    reviewed: bool | None = None) -> dict:
-    """Correct the labels of images. Look at them first. Only the labels given
-    change. reviewed: mark as checked, only if the user confirmed them."""
-    params = {"image_type": image_type, "subject": subject, "art_technique": technique}
-    params = {k: v for k, v in params.items() if v}
+    """Correct the labels of images. Look at them first (view_works shows 30 at
+    once). Only the labels given change; "none" empties one that does not apply.
+    Only photographs, paintings, drawings, illustrations and comics have a
+    subject, and the same except photographs have a technique: with another
+    type they are emptied. screenshot, document and meme are for clutter that is
+    not artwork. reviewed: mark as checked, only if the user confirmed them."""
+    labels = {"image_type": image_type, "subject": subject, "art_technique": technique}
+    params: dict = {k: v for k, v in labels.items() if v and v != "none"}
+    if clear := [k for k, v in labels.items() if v == "none"]:
+        params["clear"] = clear
     if reviewed is not None:
         params["reviewed"] = str(reviewed).lower()
     if not params:
         raise ToolError("Give at least one label to change")
-    works = [get_work(i) for i in dict.fromkeys(work_ids)]
-    if any(w["file_type"] != "image" for w in works):
-        raise ToolError("Only images have labels")
-    for work in works:
-        call("PATCH", f"/artworks/{work['id']}", params=params)
+    with ThreadPoolExecutor(4) as pool:
+        works = list(pool.map(get_work, dict.fromkeys(work_ids)))
+        if any(w["file_type"] != "image" for w in works):
+            raise ToolError("Only images have labels")
+        list(pool.map(lambda w: call("PATCH", f"/artworks/{w['id']}", params=params), works))
     tell_app()
     return {"changed": len(works)}
 
