@@ -101,6 +101,24 @@ def test_show_classify_and_suggest_deletion(works, config_dir):
         am.show_works(["nope"], "x")
 
 
+def test_classify_empties_labels_that_do_not_apply(works):
+    sea = works["mar azul.png"]
+
+    def labels():
+        work = am.get_work(sea)
+        return work["image_type"], work["subject"], work["art_technique"]
+
+    am.classify_works([sea], image_type="painting", subject="landscape", technique="oil")
+    am.classify_works([sea], image_type="photograph")
+    assert labels() == ("photograph", "landscape", None)
+    am.classify_works([sea], image_type="drawing", technique="ink")
+    am.classify_works([sea], technique="none")
+    assert labels() == ("drawing", "landscape", None)
+    am.classify_works([sea], image_type="screenshot")
+    assert labels() == ("screenshot", None, None)
+    assert am.list_works(image_type="screenshot")["total"] == 1
+
+
 def test_filter_and_tag(works):
     sea, logo = works["mar azul.png"], works["logo.png"]
     assert [w["id"] for w in am.list_works(name="azul")["works"]] == [sea]

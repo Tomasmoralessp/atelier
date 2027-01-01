@@ -23,6 +23,7 @@ from schemas.artwork import (
 from sqlalchemy.orm import Session
 
 import settings
+from pipeline.categories import TYPES_WITH_SUBJECT, TYPES_WITH_TECHNIQUE
 from pipeline.export import write_zip
 from pipeline.hashing import compute_hash
 from pipeline.orchestrator import artwork_exists, process_batch, save_artwork
@@ -294,6 +295,14 @@ def update_artwork(
 
         if update.image_type:
             artwork.image_type = update.image_type
+            # A photograph has no technique, a logo has no subject...
+            if update.image_type.name not in TYPES_WITH_SUBJECT:
+                artwork.subject = None
+            if update.image_type.name not in TYPES_WITH_TECHNIQUE:
+                artwork.art_technique = None
+
+        for label in update.clear:
+            setattr(artwork, label, None)
 
     if update.reviewed is not None:
         artwork.reviewed = update.reviewed
